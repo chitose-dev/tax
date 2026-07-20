@@ -1,19 +1,71 @@
 import { normalizeDateString } from './csv-parser'
 
-export function resolveFacilityByRoomCode(roomCode, facilities) {
-  if (!roomCode || roomCode.length < 1) {
-    return { success: false, error: `部屋コードが無効です: "${roomCode}"` }
-  }
-  const upper = roomCode.toUpperCase()
-  // 各施設のroomCodePrefixの長さに合わせて先頭を比較（長いプレフィックスを優先）
-  const sorted = [...facilities].filter(f => f.roomCodePrefix).sort((a, b) => b.roomCodePrefix.length - a.roomCodePrefix.length)
-  const matched = sorted.find(f => upper.startsWith(f.roomCodePrefix.toUpperCase()))
-  if (!matched) {
-    return { success: false, error: `部屋コード「${roomCode}」に対応する施設が見つかりません` }
-  }
-  return { success: true, facility: matched }
+// Airbnb 2026-07-15仕様変更対応: リスティング名称が「棟名＋、＋部屋名」連結になり
+// 施設記号（例: X8, T2, VA）が先頭に来ないケースがあるため、名称中から記号を抽出して照合する。
+// 記号は部屋名の命名規約「記号+【部屋番号】」（例: X8【303】）に従い直後に【or[が続くもののみ。
+// 誤検知防止のため、記号として認める位置は「先頭」または「読点・カンマ（、,）直後」のみ
+// （"B&S KUMAMOTO" の "KU"、"JR玉名駅" の "JR"、"、TV付き" の "TV"、
+//  旧形式部屋コード "AB101" の "AB" はいずれも対象外）。
+// 照合前にNFKC正規化するため、全角英数字・全角カンマ（Ｘ８、，）も同様に扱う。
+// 記号で判定できない場合、裸のコード形式（例: A101, AB101, AA）に限り従来の
+// 先頭一致にフォールバック。文章形式（棟名など）は未マッチとして警告表示に倒す。
+// バックエンド app/core/listing_matcher.py と同一ロジック。変更時は必ず両方を揃えること。
+
+// \s はPython/JavaScriptで対象文字が異なるため使用しない（FE/BE完全一致のため明示文字クラス）
+const SYMBOL_PATTERN = /(?:^|[、,])[ \t　]*([A-Z][1-9A-Z])(?=[ \t　]*[【\[])/g
+const BARE_CODE_PATTERN = /^[A-Z][A-Z0-9\-_]*$/
+
+// Python strip() / JS trim() のUnicode対象差を避けるための明示trim。
+// 両言語のstrip/trim対象の和集合相当（U+001C-001F/U+0085/U+00A0/U+FEFF含む）を両実装で同一に除去し、
+// 呼び出し前処理（BEのvalue.strip() / FEのcsv-parserのtrim()）の差もここで吸収する
+const TRIM_PATTERN = /^[ \t\r\n\v\f\u001c-\u001f\u0085\u00a0\u3000\ufeff]+|[ \t\r\n\v\f\u001c-\u001f\u0085\u00a0\u3000\ufeff]+$/g
+
+function normalize(text) {
+  return text.normalize('NFKC').replace(TRIM_PATTERN, '').toUpperCase()
 }
 
+export function extractSymbolCandidates(listingName) {
+  if (!listingName) return []
+  const upper = normalize(listingName)
+  const candidates = []
+  for (const m of upper.matchAll(SYMBOL_PATTERN)) {
+    candidates.push(m[1])
+  }
+  return candidates
+}
+
+export function resolveFacilityByRoomCode(roomCode, facilities) {
+  if (!roomCode || roomCode.trim().length < 1) {
+    return { success: false, error: `部屋コードが無効です: "${roomCode}"` }
+  }
+  const upper = normalize(roomCode)
+  // 空prefixのワイルドカード化を防止。正規化後に重複するprefixは施設IDが最小のものを
+  // 採用（バックエンドと同一の決定論）。長いprefix優先・同長は辞書順
+  const byPrefix = new Map()
+  for (const f of facilities) {
+    const p = f.roomCodePrefix ? normalize(f.roomCodePrefix) : ''
+    if (!p) continue
+    const cur = byPrefix.get(p)
+    if (!cur || String(f.id) < String(cur.id)) byPrefix.set(p, f)
+  }
+  const sorted = [...byPrefix.entries()]
+    .map(([prefix, facility]) => ({ prefix, facility }))
+    .sort((a, b) => (b.prefix.length - a.prefix.length) || (a.prefix < b.prefix ? -1 : a.prefix > b.prefix ? 1 : 0))
+
+  // 1) 記号抽出による照合（新形式・記号が文中にあるケース）
+  for (const symbol of extractSymbolCandidates(upper)) {
+    const matched = sorted.find(e => symbol.startsWith(e.prefix))
+    if (matched) return { success: true, facility: matched.facility }
+  }
+
+  // 2) 従来の先頭一致フォールバック（旧形式の裸コードのみ。文章形式は未マッチに倒す）
+  if (BARE_CODE_PATTERN.test(upper)) {
+    const matched = sorted.find(e => upper.startsWith(e.prefix))
+    if (matched) return { success: true, facility: matched.facility }
+  }
+
+  return { success: false, error: `部屋コード「${roomCode}」に対応する施設が見つかりません` }
+}
 export function previewFacilityResolution(records, facilities) {
   const processedRecords = []
   const errors = []
