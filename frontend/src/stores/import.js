@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { getCached, setCache } from '@/lib/cache'
+import { buildCsvFile } from '@/utils/csv-parser'
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 
@@ -89,9 +90,14 @@ export const useImportStore = defineStore('import', () => {
     }
 
     // API mode: send original CSV file
-    const uploadFile = fileOverride || rawFile.value
+    let uploadFile = fileOverride || rawFile.value
     if (!uploadFile) {
       throw new Error('ファイルデータが見つかりません。ファイルを再選択してください。')
+    }
+    // バックエンドはCSVテキストのみ受け付けるため、ExcelファイルをCSVに変換
+    const extension = uploadFile.name.split('.').pop().toLowerCase()
+    if (extension !== 'csv' && parsedHeaders.value.length > 0 && parsedRows.value.length > 0) {
+      uploadFile = buildCsvFile(parsedHeaders.value, parsedRows.value, uploadFile.name)
     }
     isLoading.value = true
     try {
