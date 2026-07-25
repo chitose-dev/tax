@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "test:csv": "node --experimental-loader ./tests/loader.mjs tests/csv-parser.test.mjs",
     "test:resolver": "node --experimental-loader ./tests/loader.mjs tests/facility-resolver.test.mjs"
   },
   "dependencies": {

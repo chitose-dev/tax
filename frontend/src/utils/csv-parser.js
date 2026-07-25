@@ -2,6 +2,11 @@ import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import Encoding from 'encoding-japanese'
 
+export function buildCsvFile(headers, rows, fileName) {
+  const csvText = Papa.unparse([headers, ...rows])
+  return new File([csvText], fileName, { type: 'text/csv' })
+}
+
 export async function parseCSV(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -36,11 +41,26 @@ export async function parseExcel(file) {
         const workbook = XLSX.read(e.target.result, { type: 'array', cellDates: true })
         const sheetName = workbook.SheetNames[0]
         if (!sheetName) { reject(new Error('シートがありません')); return }
-        const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', blankrows: false, raw: false, dateNF: 'yyyy-mm-dd' })
+        // 数式エラーセル(#REF!等)は黙って空/0になり人数・泊数の過少集計につながるため取込を拒否する
+        const sheet = workbook.Sheets[sheetName]
+        const errorCells = []
+        for (const addr in sheet) {
+          if (addr[0] === '!') continue
+          if (sheet[addr] && sheet[addr].t === 'e') errorCells.push(addr)
+        }
+        if (errorCells.length > 0) {
+          reject(new Error(`数式エラーのセルが含まれています: ${errorCells.slice(0, 5).join(', ')}${errorCells.length > 5 ? ` 他${errorCells.length - 5}件` : ''}。Excel側で修正して再度お試しください`))
+          return
+        }
+        // raw:true必須: raw:falseだとxlsx内のキャッシュ書式文字列(例: 米国式 4/13/26)が返り、
+        // BEのparse_dateが解釈できない。cellDates:trueで日付セルはDateになり下のformatDateでISO化される
+        const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', blankrows: false, raw: true })
         if (jsonData.length === 0) { reject(new Error('データがありません')); return }
+        // raw:trueで数値/真偽値セルが非文字列になるため全セルをStringに揃える
+        // (ヘッダーのtoLowerCase等、下流は文字列前提)
         const processed = jsonData.map(row => row.map(cell => {
           if (cell instanceof Date) return formatDate(cell)
-          return cell
+          return String(cell)
         }))
         resolve({ headers: processed[0] || [], rows: processed.slice(1) })
       } catch (err) { reject(new Error('Excelの読み込みに失敗: ' + err.message)) }
