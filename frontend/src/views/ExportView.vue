@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useSummaryStore } from '@/stores/summary'
 import { useMasterStore } from '@/stores/master'
 import { useImportStore } from '@/stores/import'
-import { generateMonthlyReportPDF } from '@/lib/monthly-report'
+import { generateMonthlyReportPDF, generatePayoutMonthlyReportPDF } from '@/lib/monthly-report'
 import { getQuarterMonths as getQuarterMonthsForFacility } from '@/utils/quarter'
 
 const authStore = useAuthStore()
@@ -79,6 +79,10 @@ function getClientCode(clientId) {
 
 function getYearMonthForEltax(summary) {
   if (summary.yearMonth) return summary.yearMonth.replace('-', '')
+  // 四半期は、保存されている構成月(summary.quarterMonths)の最終月を使う
+  if (Array.isArray(summary.quarterMonths) && summary.quarterMonths.length > 0) {
+    return String(summary.quarterMonths[summary.quarterMonths.length - 1]).replace('-', '')
+  }
   if (summary.yearQuarter) {
     const [y, qStr] = summary.yearQuarter.split('-Q')
     const q = parseInt(qStr)
@@ -218,6 +222,18 @@ async function downloadMonthlyReportPDF(summary) {
     const clientCode = client?.clientCode || ''
     const clientName = client?.clientName || ''
 
+    // 送金明細から確定した集計は、保存したスナップショット(payoutMonths)から作る
+    if (summary.source === 'payout') {
+      const payoutMonths = [...(summary.payoutMonths || [])].sort((a, b) => String(a.yearMonth).localeCompare(String(b.yearMonth)))
+      await generatePayoutMonthlyReportPDF({
+        facilityName, facilityCode, clientName,
+        taxpayerCode: facility?.taxpayerCode || clientCode,
+        taxRate: summary.taxRate ?? facility?.taxRatePerPersonNight ?? 200,
+        months: payoutMonths,
+      })
+      return
+    }
+
     // 対象月のリストを構築
     let yearMonths = []
     if (summary.periodType === 'quarterly' && summary.yearQuarter) {
@@ -284,7 +300,7 @@ async function downloadMonthlyReportPDF(summary) {
           </thead>
           <tbody>
             <tr v-for="s in confirmedSummaries" :key="s.id">
-              <td>{{ s.yearQuarter || s.yearMonth }}</td>
+              <td>{{ s.yearQuarter || s.yearMonth }}<span v-if="s.source === 'payout'" class="text-sm text-gray"> (送金明細)</span></td>
               <td>{{ getFacilityName(s.facilityId) }}</td>
               <td>{{ s.periodType === 'quarterly' ? '四半期' : '月次' }}</td>
               <td>{{ (s.taxablePersonNights)?.toLocaleString() }}</td>
@@ -292,10 +308,10 @@ async function downloadMonthlyReportPDF(summary) {
               <td><span :class="['badge', 'badge-' + s.status]">{{ s.status === 'exported' ? '出力済' : '確定' }}</span></td>
               <td style="text-align:right;white-space:nowrap">
                 <span v-if="hasDuplicateExportWarning(s)" style="color:var(--warning-color,#f39c12);font-size:0.85em;margin-right:6px" title="同期間の月次集計が既に出力済みです。二重申告にご注意ください。">⚠️ 月次出力済</span>
-                <button class="btn-primary btn-sm" @click="downloadCSV(s)">
+                <button class="btn-primary btn-sm" :data-testid="'export-csv-' + s.id" @click="downloadCSV(s)">
                   {{ s.status === 'exported' ? '再ダウンロード' : 'CSV出力' }}
                 </button>
-                <button class="btn-primary btn-sm" style="margin-left:4px;background:var(--secondary-color,#6c757d)" @click="downloadMonthlyReportPDF(s)">
+                <button class="btn-primary btn-sm" style="margin-left:4px;background:var(--secondary-color,#6c757d)" :data-testid="'export-pdf-' + s.id" @click="downloadMonthlyReportPDF(s)">
                   月計表PDF
                 </button>
               </td>

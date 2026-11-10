@@ -83,6 +83,13 @@ const availableMonths = computed(() => {
   importStore.lodgingRecords
     .filter(r => r.clientId === selectedClientId.value)
     .forEach(r => { if (r.yearMonth) months.add(r.yearMonth) })
+  // 送金明細から確定した集計の月も選べるようにする(宿泊レコードが無くても表示するため)
+  summaryStore.summaries
+    .filter(s => s.clientId === selectedClientId.value && s.source === 'payout')
+    .forEach(s => {
+      if (s.yearMonth) months.add(s.yearMonth)
+      ;(s.quarterMonths || []).forEach(m => months.add(m))
+    })
   return [...months].sort().reverse()
 })
 
@@ -174,15 +181,20 @@ const calculatedSummaries = computed(() => {
       return (!s.periodType || s.periodType === 'monthly') && s.yearMonth === selectedYearMonth.value
     })
 
+    // 送金明細から確定した集計は、保存値をそのまま表示する(再計算しない)
+    const fromPayout = existing?.source === 'payout'
+
     return {
       facilityId: facility.id,
       facilityName: facility.facilityName,
       facilityCode: facility.facilityCode,
-      totalRecords: records.length,
+      totalRecords: fromPayout ? 0 : records.length,
       totalNights, totalAdults, totalChildren, totalInfants,
-      taxablePersonNights, taxAmount,
+      taxablePersonNights: fromPayout ? (Number(existing.taxablePersonNights) || 0) : taxablePersonNights,
+      taxAmount: fromPayout ? (Number(existing.taxAmount) || 0) : taxAmount,
       status: existing?.status || null,
       summaryId: existing?.id || null,
+      fromPayout,
     }
   })
 })
@@ -315,7 +327,7 @@ async function saveAndConfirm(item) {
           <tbody>
             <tr v-for="item in calculatedSummaries" :key="item.facilityId">
               <td>{{ item.facilityName }}</td>
-              <td>{{ item.totalRecords }}</td>
+              <td>{{ item.fromPayout ? '-' : item.totalRecords }}</td>
               <td>{{ item.taxablePersonNights.toLocaleString() }}</td>
               <td style="font-weight:600">&yen;{{ item.taxAmount.toLocaleString() }}</td>
               <td>
@@ -325,10 +337,11 @@ async function saveAndConfirm(item) {
                 <span v-else class="text-sm text-gray">未保存</span>
               </td>
               <td style="text-align:right;white-space:nowrap">
-                <button v-if="!item.status || item.status === 'draft'" class="btn-primary btn-sm" @click="saveAndConfirm(item)">確定</button>
+                <span v-if="item.fromPayout" class="text-sm text-gray" data-testid="summary-from-payout">送金明細から確定</span>
+                <button v-else-if="!item.status || item.status === 'draft'" class="btn-primary btn-sm" @click="saveAndConfirm(item)">確定</button>
                 <span v-else class="text-sm text-gray">確定済</span>
                 <button
-                  v-if="item.summaryId && (authStore.isAdmin || item.status === 'draft')"
+                  v-if="!item.fromPayout && item.summaryId && (authStore.isAdmin || item.status === 'draft')"
                   class="btn-danger btn-sm"
                   style="margin-left:4px"
                   @click="deleteSummary(item)"
