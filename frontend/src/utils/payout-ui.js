@@ -105,3 +105,23 @@ export function grandRecordsLabel(items) {
   if (list.length > 0 && counted.length === 0) return '-'
   return String(counted.reduce((s, i) => s + (Number(i.totalRecords) || 0), 0))
 }
+
+// 期間内で未取込の送金月(BE の確定条件と同じ範囲)。
+// 範囲 = min(最初の取込済み月, max(課税開始月, 期間の最初の月)) 〜 期間の最終月
+export function missingImportMonths({ importMonths, periodMonths, taxStartYm }) {
+  const have = new Set(importMonths || [])
+  const pm = [...(periodMonths || [])].sort()
+  if (pm.length === 0 || have.size === 0) return []
+  const last = pm[pm.length - 1]
+  const firstNeeded = pm[0] > taxStartYm ? pm[0] : taxStartYm
+  const firstHave = [...have].sort()[0]
+  const start = firstHave < firstNeeded ? firstHave : firstNeeded
+  const out = []
+  let [y, m] = start.split('-').map(Number)
+  while (`${y}-${String(m).padStart(2, '0')}` <= last && out.length < 120) {
+    const ym = `${y}-${String(m).padStart(2, '0')}`
+    if (!have.has(ym)) out.push(ym)
+    m++; if (m > 12) { m = 1; y++ }
+  }
+  return out
+}

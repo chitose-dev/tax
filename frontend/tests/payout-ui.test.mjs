@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {
   monthRangeLabel, batchPeriodLabel, buildPeriodRows, buildExpected, pickDefaultPeriod,
-  isResolutionItem, stateBadgeLabel, clearPersonsFields, errorLineLabel, grandRecordsLabel,
+  isResolutionItem, stateBadgeLabel, clearPersonsFields, errorLineLabel, grandRecordsLabel, missingImportMonths,
 } from '../src/utils/payout-ui.js'
 import { getQuarterMonths } from '../src/utils/quarter.js'
 
@@ -98,5 +98,17 @@ assert.equal(grandRecordsLabel([{ fromPayout: false, totalRecords: 3 }, { fromPa
 assert.equal(grandRecordsLabel([{ fromPayout: true, totalRecords: 0 }, { fromPayout: false, totalRecords: 5 }]), '5')
 assert.equal(grandRecordsLabel([{ fromPayout: false, totalRecords: 0 }]), '0')
 assert.equal(grandRecordsLabel([]), '0')
+
+// ---- 期間内の未取込の月 ----
+{
+  const q3 = ['2026-07', '2026-08', '2026-09']
+  assert.deepEqual(missingImportMonths({ importMonths: ['2026-09'], periodMonths: q3, taxStartYm: '2026-07' }), ['2026-07', '2026-08'])
+  assert.deepEqual(missingImportMonths({ importMonths: q3, periodMonths: q3, taxStartYm: '2026-07' }), [])
+  // 課税開始月より前の月は不要
+  assert.deepEqual(missingImportMonths({ importMonths: ['2026-08', '2026-09'], periodMonths: q3, taxStartYm: '2026-08' }), [])
+  // 最初の取込月より前から始まる期間でも、期間の月は必要。取込の途中の欠けも拾う
+  assert.deepEqual(missingImportMonths({ importMonths: ['2026-08', '2026-10'], periodMonths: ['2026-10'], taxStartYm: '2026-07' }), ['2026-09'])
+  assert.deepEqual(missingImportMonths({ importMonths: [], periodMonths: q3, taxStartYm: '2026-07' }), [])
+}
 
 console.log('payout-ui: all tests passed')

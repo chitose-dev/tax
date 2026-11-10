@@ -5,7 +5,7 @@ import { useMasterStore } from '@/stores/master'
 import { usePayoutStore } from '@/stores/payout'
 import { getQuarterMonths } from '@/utils/quarter'
 import { fmtNum, fmtYen, normYm, ymLabel, fmtDateTime, errorMessage } from '@/utils/payout-labels'
-import { monthRangeLabel, batchPeriodLabel, buildPeriodRows, buildExpected, pickDefaultPeriod } from '@/utils/payout-ui'
+import { monthRangeLabel, batchPeriodLabel, buildPeriodRows, buildExpected, pickDefaultPeriod, missingImportMonths } from '@/utils/payout-ui'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 
 const authStore = useAuthStore()
@@ -138,9 +138,23 @@ const lastMonthOfPeriod = computed(() => {
 
 const anyConfirmed = computed(() => rows.value.some(r => r.confirmed))
 
+// 期間内の未取込の月(確定条件と同じ範囲。課税開始月より前は不要)
+const missingMonths = computed(() => {
+  const ids = facilityFilter.value ? [facilityFilter.value] : facilityOptions.value.map(f => f.id)
+  if (!periodKey.value || ids.length === 0) return []
+  const periodMonths = [...new Set(ids.flatMap(monthsOfPeriodFor))]
+  const starts = ids.map(id => String(facility(id)?.taxStartDate || '2026-07-01').slice(0, 7))
+  return missingImportMonths({
+    importMonths: payoutStore.imports.map(i => i.payoutMonth),
+    periodMonths,
+    taxStartYm: starts.sort()[0],
+  })
+})
+
 const confirmBlock = computed(() => {
   if (rows.value.length === 0) return '対象の施設・月がありません'
   if (lastMonthOfPeriod.value > asOfYm.value) return '期間の最終月の送金明細が取り込まれていません'
+  if (missingMonths.value.length > 0) return `送金明細が取り込まれていない月があります: ${missingMonths.value.map(ymLabel).join('、')}`
   if (anyConfirmed.value) return '確定済みの月が含まれています'
   if (totals.value.review > 0) return '要確認の予約が残っています'
   return ''
@@ -232,7 +246,7 @@ async function reload() {
   loading.value = true
   loadError.value = ''
   try {
-    await payoutStore.loadDeclarations(selectedClientId.value)
+    await Promise.all([payoutStore.loadDeclarations(selectedClientId.value), payoutStore.loadImports(selectedClientId.value)])
     if (!periodOptions.value.some(o => o.value === periodKey.value)) selectDefaultPeriod()
   } catch (e) {
     loadError.value = errorMessage(e, '申告の状況を読み込めませんでした')
