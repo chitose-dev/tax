@@ -28,6 +28,17 @@ function getPeriodEnd(s) {
 
 // 集計データをロード
 onMounted(async () => {
+  // 一般ユーザーは /clients 一覧を取れず masterStore.clients が空のため、自社の情報だけ取得する
+  // (月計表の「徴収義務者」・eLTAX CSV の「氏名又は名称」に使う)
+  if (!authStore.isAdmin && authStore.clientId && !masterStore.getClientById(authStore.clientId)) {
+    try {
+      const { api } = await import('@/lib/api')
+      const own = await api.get(`/clients/${authStore.clientId}`)
+      if (own) masterStore.clients.push(own)
+    } catch (e) {
+      console.error('[ExportView] 自社の事業者情報を取得できませんでした:', e)
+    }
+  }
   if (selectedClientId.value) {
     await summaryStore.loadSummaries(selectedClientId.value)
   }
