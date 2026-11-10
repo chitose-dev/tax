@@ -270,7 +270,7 @@ export default { components: { ConfirmDialog } }
             </div>
             <div v-else-if="filtered.length === 0" class="empty-state" data-testid="payout-res-empty-filtered"><p>該当する予約がありません</p></div>
             <div v-else class="table-wrapper">
-              <table data-testid="payout-res-table">
+              <table class="res-table" data-testid="payout-res-table">
                 <thead>
                   <tr>
                     <th>確認コード</th><th>施設</th><th>部屋</th><th>期間</th>
@@ -282,9 +282,9 @@ export default { components: { ConfirmDialog } }
                   <template v-for="r in filtered" :key="r.code">
                     <tr :class="{ 'row-review': r.needsReview }" :data-testid="'payout-res-row-' + r.code">
                       <td class="mono">{{ r.code }}</td>
-                      <td class="text-sm">{{ facilityName(r.facilityId) }}</td>
+                      <td class="text-sm fac-cell">{{ facilityName(r.facilityId) }}</td>
                       <td>{{ r.roomCode || '-' }}</td>
-                      <td class="text-sm" style="white-space:nowrap">{{ r.startDate }} ~ {{ r.endDate }}</td>
+                      <td class="text-sm period-cell">{{ r.startDate }} ~ {{ r.endDate }}</td>
                       <td class="num">{{ fmtNum(r.nights) }}</td>
                       <td class="num">{{ fmtNum(r.taxableNights) }}</td>
                       <td class="num">{{ fmtNum(r.fullTax) }}</td>
@@ -299,7 +299,7 @@ export default { components: { ConfirmDialog } }
                         </template>
                         <template v-else>-</template>
                       </td>
-                      <td class="text-sm" :data-testid="'payout-res-flags-' + r.code">
+                      <td class="text-sm flags-cell" :data-testid="'payout-res-flags-' + r.code">
                         <div v-for="fl in (r.flags || [])" :key="fl">{{ flagLabel(fl) }}</div>
                         <span v-if="(r.flags || []).length > 0 && !r.needsReview" class="text-gray">(確認済み)</span>
                       </td>
@@ -309,7 +309,7 @@ export default { components: { ConfirmDialog } }
                     </tr>
                     <tr v-if="openCode === r.code" class="detail-row" :data-testid="'payout-res-detail-' + r.code">
                       <td colspan="12">
-                        <div class="detail-grid">
+                        <div class="detail-grid detail-sticky">
                           <div>
                             <h4 class="sub-h">入金の内訳</h4>
                             <div class="table-wrapper">
@@ -454,7 +454,15 @@ export default { components: { ConfirmDialog } }
 .mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; }
 .row-review { background: #fffbeb; }
 .detail-row > td { background: var(--color-gray-50); padding: 16px 20px; }
-.detail-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; }
+.detail-sticky table { min-width: 0; }
+.detail-sticky table th, .detail-sticky table td { padding: 6px 5px; font-size: 12px; }
+.detail-sticky { position: sticky; left: 0; width: min(calc(100vw - 88px), 900px); }
+.detail-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; }
 .sub-h { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
-@media (max-width: 900px) { .detail-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } }
+.res-table { font-size: 13px; }
+.res-table th, .res-table td { padding-left: 6px; padding-right: 6px; }
+.period-cell { white-space: normal; min-width: 96px; max-width: 100px; }
+.flags-cell { white-space: normal; max-width: 150px; }
+.fac-cell { white-space: normal; min-width: 90px; max-width: 110px; }
 </style>

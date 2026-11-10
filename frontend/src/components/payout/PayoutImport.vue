@@ -382,6 +382,8 @@ watch(selectedClientId, () => { resetFlow(); loadList() })
   text-align: center; cursor: pointer; transition: all 0.15s;
 }
 .dropzone:hover, .dropzone-active { border-color: var(--color-primary); background: var(--color-primary-light); }
+table { min-width: 0; }
+td { overflow-wrap: anywhere; }
 .sub-h { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
 .plain-list { list-style: none; padding: 0; margin: 0; font-size: 14px; line-height: 1.8; }
 </style>
