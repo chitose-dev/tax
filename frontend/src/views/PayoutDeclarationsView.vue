@@ -5,6 +5,7 @@ import { useMasterStore } from '@/stores/master'
 import { usePayoutStore } from '@/stores/payout'
 import { getQuarterMonths } from '@/utils/quarter'
 import { fmtNum, fmtYen, normYm, ymLabel, fmtDateTime, errorMessage } from '@/utils/payout-labels'
+import { monthRangeLabel, batchPeriodLabel, buildPeriodRows, buildExpected, pickDefaultPeriod } from '@/utils/payout-ui'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 
 const authStore = useAuthStore()
@@ -22,6 +23,7 @@ const periodType = ref('quarterly') // 既定は3か月
 const periodKey = ref('')
 const facilityFilter = ref('')
 const dialog = ref(null) // 'confirm' | 'cancel'
+const confirmSnapshot = ref([]) // 確認ダイアログに表示した 施設×月 の行(確定リクエストの expected もここから作る)
 const cancelTarget = ref(null)
 
 const data = computed(() => payoutStore.declarations)
@@ -32,9 +34,12 @@ function facility(id) { return masterStore.facilities.find(f => f.id === id) }
 function facilityName(id) { return facility(id)?.facilityName || id }
 function qStart(id) { return facility(id)?.quarterStartMonth ?? 12 }
 
+// 確定の対象になるのは有効な施設だけ(マスターに有効な施設がある事業者では、それと突き合わせる)
 const facilityOptions = computed(() => {
   const ids = [...new Set((data.value?.months || []).map(m => m.facilityId))]
-  return ids.map(id => ({ id, name: facilityName(id) }))
+  const active = masterStore.facilities.filter(f => f.clientId === selectedClientId.value && f.isActive !== false)
+  const known = active.length > 0 ? ids.filter(id => active.some(f => f.id === id)) : ids
+  return known.map(id => ({ id, name: facilityName(id) }))
 })
 
 // ---- 期間の選択肢 ----
@@ -67,7 +72,7 @@ const quarterOptions = computed(() => {
       const yq = `${y}-Q${q}`
       const ms = quarterMonthsFor(yq, refFacilityId.value)
       if (ms.length !== 3 || ms[0] > asOfYm.value || ms[2] < '2026-07') continue
-      out.push({ value: yq, label: `${y}年 Q${q}(${Number(ms[0].slice(5))}月-${Number(ms[2].slice(5))}月)`, months: ms })
+      out.push({ value: yq, label: monthRangeLabel(ms), months: ms })
     }
   }
   return out.reverse()
@@ -79,12 +84,19 @@ const periodOptions = computed(() =>
     : monthOptions.value.map(m => ({ value: m, label: ymLabel(m) }))
 )
 
-function pickDefaultPeriod() {
-  // 最終月まで取り込み済みの最新の期間
+// 確定済みの月(絞り込み中の施設があればその施設の分)
+const confirmedMonths = computed(() => new Set(
+  (data.value?.months || [])
+    .filter(m => m.confirmed && (!facilityFilter.value || m.facilityId === facilityFilter.value))
+    .map(m => normYm(m.stayMonth))
+))
+
+// 既定の選択は「確定できる最新の期間」(最終月が取込済みで未確定のうち最新。無ければ最新の期間)
+function selectDefaultPeriod() {
   const opts = periodType.value === 'quarterly'
-    ? quarterOptions.value.filter(q => q.months[2] <= asOfYm.value)
-    : monthOptions.value.map(m => ({ value: m }))
-  periodKey.value = (opts[0] || periodOptions.value[0])?.value || ''
+    ? quarterOptions.value.map(q => ({ value: q.value, months: q.months }))
+    : monthOptions.value.map(m => ({ value: m, months: [m] }))
+  periodKey.value = pickDefaultPeriod(opts, asOfYm.value, confirmedMonths.value)
 }
 
 // 期間に含まれる(施設, 月)だけ
@@ -93,13 +105,21 @@ function monthsOfPeriodFor(fid) {
   return quarterMonthsFor(periodKey.value, fid)
 }
 
+// 期間の全月 × 対象の施設。サーバーに行が無い組み合わせは 0 人泊で補う(確定時の照合と同じ範囲)
 const rows = computed(() => {
   if (!periodKey.value) return []
-  return (data.value?.months || [])
-    .filter(m => !facilityFilter.value || m.facilityId === facilityFilter.value)
-    .filter(m => monthsOfPeriodFor(m.facilityId).includes(normYm(m.stayMonth)))
-    .map(m => ({ ...m, ym: normYm(m.stayMonth) }))
+  const ids = facilityFilter.value ? [facilityFilter.value] : facilityOptions.value.map(f => f.id)
+  return buildPeriodRows({ months: data.value?.months || [], facilityIds: ids, periodMonthsFor: monthsOfPeriodFor })
     .sort((a, b) => facilityName(a.facilityId).localeCompare(facilityName(b.facilityId)) || a.ym.localeCompare(b.ym))
+})
+
+const recoveryCount = computed(() => Number(data.value?.recoveryCandidateCount) || 0)
+
+// 期間の表示(生のキーは出さない)
+const periodLabel = computed(() => {
+  if (!periodKey.value) return '期間'
+  if (periodType.value === 'monthly') return ymLabel(periodKey.value)
+  return quarterOptions.value.find(q => q.value === periodKey.value)?.label || monthRangeLabel(monthsOfPeriodFor(refFacilityId.value))
 })
 
 const totals = computed(() => ({
@@ -135,18 +155,28 @@ function confirmBody() {
   return body
 }
 
+function openConfirm() {
+  confirmSnapshot.value = rows.value.map(r => ({ ...r }))
+  dialog.value = 'confirm'
+}
+
 async function doConfirm() {
   busy.value = true
   actionError.value = ''
   notice.value = ''
   try {
-    await payoutStore.confirmDeclaration(confirmBody())
+    // 確認ダイアログに表示した 施設×月 の人泊を一緒に送る(最新でなければサーバーが 409 を返す)
+    await payoutStore.confirmDeclaration({ ...confirmBody(), expected: buildExpected(confirmSnapshot.value) })
     dialog.value = null
     notice.value = '申告を確定しました。出力画面から月計表PDFとeLTAX CSVを出力できます。'
     await reload()
   } catch (e) {
     dialog.value = null
     actionError.value = errorMessage(e, '確定に失敗しました')
+    if (e?.status === 409) {
+      actionError.value = '表示中の内容が最新ではありません。画面を読み込み直して確認してください'
+      await reload() // 最新の数字で一覧を読み直す
+    }
   } finally {
     busy.value = false
   }
@@ -165,8 +195,7 @@ const history = computed(() =>
 )
 
 function batchLabel(b) {
-  if (b.periodType === 'quarterly') return `3か月 ${b.periodKey}`
-  return `1か月 ${ymLabel(b.periodKey)}`
+  return batchPeriodLabel(b)
 }
 function batchFacilities(b) {
   return (b.facilityIds || []).map(facilityName).join('、')
@@ -204,7 +233,7 @@ async function reload() {
   loadError.value = ''
   try {
     await payoutStore.loadDeclarations(selectedClientId.value)
-    if (!periodOptions.value.some(o => o.value === periodKey.value)) pickDefaultPeriod()
+    if (!periodOptions.value.some(o => o.value === periodKey.value)) selectDefaultPeriod()
   } catch (e) {
     loadError.value = errorMessage(e, '申告の状況を読み込めませんでした')
   } finally {
@@ -213,8 +242,8 @@ async function reload() {
 }
 
 watch(selectedClientId, () => { periodKey.value = ''; facilityFilter.value = ''; notice.value = ''; actionError.value = ''; reload() })
-watch(periodType, () => pickDefaultPeriod())
-watch(facilityFilter, () => { if (!periodOptions.value.some(o => o.value === periodKey.value)) pickDefaultPeriod() })
+watch(periodType, () => selectDefaultPeriod())
+watch(facilityFilter, () => { if (!periodOptions.value.some(o => o.value === periodKey.value)) selectDefaultPeriod() })
 onMounted(reload)
 </script>
 
@@ -244,16 +273,16 @@ onMounted(reload)
       <div v-if="actionError" class="alert alert-error" data-testid="payout-decl-action-error">{{ actionError }}</div>
       <div v-if="notice" class="alert alert-success" data-testid="payout-decl-notice">{{ notice }}</div>
 
-      <div v-if="loading && !data" class="card"><div class="card-body empty-state" data-testid="payout-decl-loading"><p>読み込み中...</p></div></div>
+      <div v-if="loading && !data && !loadError" class="card"><div class="card-body empty-state" data-testid="payout-decl-loading"><p>読み込み中...</p></div></div>
 
-      <div v-else-if="data && !asOf" class="card">
+      <div v-else-if="!loadError && data && !asOf" class="card">
         <div class="card-body empty-state" data-testid="payout-decl-empty">
           <p>送金明細が取り込まれていません。</p>
           <router-link to="/import" class="text-sm">取込画面へ</router-link>
         </div>
       </div>
 
-      <template v-else-if="data">
+      <template v-else-if="!loadError && data">
         <div class="card mb-4">
           <div class="card-body">
             <div class="filters">
@@ -284,11 +313,14 @@ onMounted(reload)
 
         <div class="card mb-4">
           <div class="card-header">
-            <h2>{{ periodKey ? (periodType === 'monthly' ? ymLabel(periodKey) : (quarterOptions.find(q => q.value === periodKey)?.label || periodKey)) : '期間' }}の状況</h2>
+            <h2 data-testid="payout-decl-period-title">{{ periodLabel }}の状況</h2>
             <div class="flex gap-2 items-center">
               <span v-if="confirmBlock" class="text-sm text-gray" data-testid="payout-decl-block-reason">{{ confirmBlock }}</span>
-              <button class="btn-primary" data-testid="payout-decl-confirm" :disabled="!!confirmBlock || busy" @click="dialog = 'confirm'">確定する</button>
+              <button class="btn-primary" data-testid="payout-decl-confirm" :disabled="!!confirmBlock || busy" @click="openConfirm">確定する</button>
             </div>
+          </div>
+          <div v-if="recoveryCount > 0" class="alert alert-warning" style="margin:0 16px 12px" data-testid="payout-decl-recovery-note">
+            回収候補の予約が {{ recoveryCount }} 件あります。回収リストに入れるか確認してください。<router-link to="/payout/reservations">予約一覧へ</router-link>
           </div>
           <div class="card-body" style="padding:0">
             <div v-if="rows.length === 0" class="empty-state" data-testid="payout-decl-rows-empty"><p>この期間の施設・月のデータがありません</p></div>
@@ -395,8 +427,24 @@ onMounted(reload)
     </template>
 
     <ConfirmDialog v-if="dialog === 'confirm'" title="申告を確定します" ok-label="確定する" :busy="busy" @ok="doConfirm" @cancel="dialog = null">
-      <p>{{ periodType === 'monthly' ? ymLabel(periodKey) : periodKey }}分の人泊と税額を確定し、数字を固定します。</p>
-      <p style="margin-top:8px">人泊 {{ fmtNum(totals.personNights) }} / 税額 {{ fmtYen(totals.taxAmount) }}({{ rows.length }}件の施設・月)</p>
+      <p>{{ periodLabel }}分の人泊と税額を確定し、数字を固定します。</p>
+      <div class="table-wrapper" style="margin-top:8px;max-height:260px;overflow:auto">
+        <table data-testid="payout-decl-confirm-table">
+          <thead><tr><th>施設</th><th>宿泊月</th><th class="num">人泊</th><th class="num">税額</th></tr></thead>
+          <tbody>
+            <tr v-for="r in confirmSnapshot" :key="r.facilityId + r.ym" :data-testid="'payout-decl-confirm-row-' + r.facilityId + '-' + r.ym">
+              <td>{{ facilityName(r.facilityId) }}</td>
+              <td>{{ ymLabel(r.ym) }}</td>
+              <td class="num">{{ fmtNum(r.current?.personNights) }}</td>
+              <td class="num">{{ fmtYen(r.current?.taxAmount) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin-top:8px" data-testid="payout-decl-confirm-total">人泊 {{ fmtNum(confirmSnapshot.reduce((s, r) => s + (Number(r.current?.personNights) || 0), 0)) }} / 税額 {{ fmtYen(confirmSnapshot.reduce((s, r) => s + (Number(r.current?.taxAmount) || 0), 0)) }}({{ confirmSnapshot.length }}件の施設・月)</p>
+      <div v-if="recoveryCount > 0" class="alert alert-warning" style="margin-top:8px" data-testid="payout-decl-confirm-recovery-note">
+        回収候補の予約が {{ recoveryCount }} 件あります。回収リストに入れるか確認してください。<router-link to="/payout/reservations">予約一覧へ</router-link>
+      </div>
       <p style="margin-top:8px">確定後に取込や修正があっても、確定した数字は変わりません。取り消せるのは直近の確定分だけです。</p>
     </ConfirmDialog>
 

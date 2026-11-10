@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test:csv": "node --experimental-loader ./tests/loader.mjs tests/csv-parser.test.mjs",
     "test:resolver": "node --experimental-loader ./tests/loader.mjs tests/facility-resolver.test.mjs",
-    "test:payout": "node --experimental-loader ./tests/loader.mjs tests/payout-csv.test.mjs"
+    "test:payout": "node --experimental-loader ./tests/loader.mjs tests/payout-csv.test.mjs",
+    "test:payout-ui": "node --experimental-loader ./tests/loader.mjs tests/payout-ui.test.mjs"
   },
   "dependencies": {
     "dayjs": "^1.11.19",

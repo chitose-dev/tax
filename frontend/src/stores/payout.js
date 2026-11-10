@@ -95,6 +95,7 @@ export const usePayoutStore = defineStore('payout', () => {
       asOf: res?.asOf ?? null,
       months: asList(res, 'months'),
       batches: Array.isArray(res?.batches) ? res.batches : [],
+      recoveryCandidateCount: Number(res?.recoveryCandidateCount) || 0,
     }
     return declarations.value
   }

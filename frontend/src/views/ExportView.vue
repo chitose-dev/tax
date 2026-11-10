@@ -149,7 +149,7 @@ function generateEltaxCSV(summary, client, facility) {
     facility?.phone || '',                       // 28: 施設電話番号
     yearMonth,                                   // 29: 納入税額－行為年月
     '宿泊税（定額）',                            // 30: 申告区分１
-    String(facility?.taxRatePerPersonNight ?? 200), // 31: 申告区分１【税率】
+    String(summary.taxRate ?? facility?.taxRatePerPersonNight ?? 200), // 31: 申告区分１【税率】
     String(taxableNights),                       // 32: 申告区分１【宿泊数】
     String(taxAmount),                           // 33: 申告区分１【税額】
   ]

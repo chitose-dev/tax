@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useMasterStore } from '@/stores/master'
 import { usePayoutStore } from '@/stores/payout'
 import { flagLabel, stateLabel, kindLabel, fmtNum, fmtYen, errorMessage } from '@/utils/payout-labels'
+import { isResolutionItem, stateBadgeLabel, clearPersonsFields } from '@/utils/payout-ui'
 
 const authStore = useAuthStore()
 const masterStore = useMasterStore()
@@ -33,7 +34,7 @@ const facilityOptions = computed(() => {
 const counts = computed(() => ({
   all: list.value.length,
   review: list.value.filter(r => r.needsReview).length,
-  recovery: list.value.filter(r => r.state === 'recoveryCandidate').length,
+  recovery: list.value.filter(isResolutionItem).length,
   excluded: list.value.filter(r => r.state === 'excluded').length,
 }))
 
@@ -41,7 +42,7 @@ const filtered = computed(() => {
   return list.value.filter(r => {
     if (facilityFilter.value && r.facilityId !== facilityFilter.value) return false
     if (filter.value === 'review') return r.needsReview
-    if (filter.value === 'recovery') return r.state === 'recoveryCandidate'
+    if (filter.value === 'recovery') return isResolutionItem(r)
     if (filter.value === 'excluded') return r.state === 'excluded'
     return true
   })
@@ -50,7 +51,7 @@ const filtered = computed(() => {
 const FILTERS = [
   { key: 'all', label: 'すべて' },
   { key: 'review', label: '要確認' },
-  { key: 'recovery', label: '回収候補' },
+  { key: 'recovery', label: '解決の受取金' },
   { key: 'excluded', label: '除外' },
 ]
 
@@ -118,7 +119,7 @@ function savePersons(r) {
   }
   mutate(r, { persons: Number(raw), memo: String(editMemo.value).trim() })
 }
-function clearPersons(r) { mutate(r, { persons: null }) }
+function clearPersons(r) { mutate(r, clearPersonsFields()) }
 function toggleRecovery(r) { mutate(r, { inRecovery: !r.override?.inRecovery }) }
 function toggleExcluded(r) { mutate(r, { excluded: !r.override?.excluded }) }
 
@@ -290,7 +291,7 @@ export default { components: { ConfirmDialog } }
                       <td class="num">{{ fmtNum(r.fullTax) }}</td>
                       <td class="num">{{ fmtNum(r.baseAmount) }}</td>
                       <td>
-                        <span :class="['badge', r.state === 'counted' ? 'badge-success' : (r.state === 'excluded' ? 'badge-draft' : 'badge-processing')]" :data-testid="'payout-res-state-' + r.code">{{ stateLabel(r.state) }}</span>
+                        <span :class="['badge', r.state === 'counted' ? 'badge-success' : (r.state === 'excluded' ? 'badge-draft' : 'badge-processing')]" :data-testid="'payout-res-state-' + r.code">{{ stateBadgeLabel(r, stateLabel(r.state)) }}</span>
                       </td>
                       <td class="num" :data-testid="'payout-res-persons-' + r.code">
                         <template v-if="r.state === 'counted' || r.state === 'excluded'">
@@ -365,7 +366,7 @@ export default { components: { ConfirmDialog } }
           <summary class="text-sm text-gray" style="cursor:pointer">この画面の見方</summary>
           <div class="text-sm text-gray" style="margin-top:8px;line-height:1.7">
             <p>人数は送金明細の入金額から逆算した値です。「要確認」の予約は、理由を見て人数を手入力(メモ必須)するか、除外してください。要確認が残っていると申告を確定できません。</p>
-            <p>「回収候補」は、解決の受取金だけがある予約です。回収リストに入れると集計の対象になります。</p>
+            <p>「回収候補」は、解決の受取金だけがある予約です。回収リストに入れると集計の対象になります。絞り込みの「解決の受取金」には、回収候補・解決の受取金のみ・回収リストに入れた予約が出ます。</p>
           </div>
         </details>
       </template>

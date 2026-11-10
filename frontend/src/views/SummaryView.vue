@@ -5,6 +5,7 @@ import { useImportStore } from '@/stores/import'
 import { useSummaryStore } from '@/stores/summary'
 import { useMasterStore } from '@/stores/master'
 import { normalizeDateString } from '@/utils/csv-parser'
+import { grandRecordsLabel } from '@/utils/payout-ui'
 import { getQuarterMonths as getQuarterMonthsForFacility, monthToQuarter as monthToQuarterUtil } from '@/utils/quarter'
 
 const authStore = useAuthStore()
@@ -350,7 +351,7 @@ async function saveAndConfirm(item) {
             </tr>
             <tr style="font-weight:700;background:var(--color-gray-50)">
               <td>合計</td>
-              <td>{{ grandTotal.records }}</td>
+              <td>{{ grandRecordsLabel(calculatedSummaries) }}</td>
               <td>{{ grandTotal.taxablePersonNights.toLocaleString() }}</td>
               <td>&yen;{{ grandTotal.taxAmount.toLocaleString() }}</td>
               <td colspan="2"></td>

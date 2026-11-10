@@ -5,6 +5,7 @@ import { useMasterStore } from '@/stores/master'
 import { usePayoutStore } from '@/stores/payout'
 import { readPayoutFile } from '@/utils/payout-csv'
 import { errorMessage, fmtNum, ymLabel, fmtDateTime } from '@/utils/payout-labels'
+import { errorLineLabel } from '@/utils/payout-ui'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 
 const authStore = useAuthStore()
@@ -39,6 +40,9 @@ const errorTotal = computed(() => {
   return p.errorCount ?? p.errorsTotal ?? p.totalErrors ?? (p.errors || []).length
 })
 const hasWarnings = computed(() => (preview.value?.warnings || []).length > 0)
+// 置き換えで取込済みの行が減る警告は、他の警告より目立つ位置に出す(確認チェックの対象には全警告を含む)
+const shrinkWarnings = computed(() => (preview.value?.warnings || []).filter(w => w.code === 'REPLACE_SHRINKS'))
+const otherWarnings = computed(() => (preview.value?.warnings || []).filter(w => w.code !== 'REPLACE_SHRINKS'))
 const canImport = computed(() => {
   const p = preview.value
   if (!p || !p.ok || isBusy.value) return false
@@ -167,7 +171,7 @@ watch(selectedClientId, () => { resetFlow(); loadList() })
         <div class="alert alert-success" style="margin-bottom:12px">送金明細を取り込みました。</div>
         <ul class="plain-list">
           <li v-for="im in (result.imports || [])" :key="im.id || im.payoutMonth">
-            {{ ymLabel(im.payoutMonth) }}分: {{ fmtNum(im.rowCount) }}行・予約 {{ fmtNum(im.codeCount) }}件
+            {{ ymLabel(im.payoutMonth) }}分: <template v-if="im.rowCount === 0">宿泊税の入金なし</template><template v-else>{{ fmtNum(im.rowCount) }}行・予約 {{ fmtNum(im.codeCount) }}件</template>
           </li>
         </ul>
         <div class="flex gap-2 mt-4">
@@ -230,6 +234,14 @@ watch(selectedClientId, () => { resetFlow(); loadList() })
           </div>
           <div v-else class="alert alert-success" data-testid="payout-preview-ok">エラーはありません。</div>
 
+          <!-- 置き換えで行が減る警告(目立つ位置) -->
+          <div v-if="shrinkWarnings.length > 0" class="alert alert-error mb-4" data-testid="payout-preview-shrinks">
+            <strong>置き換えると、取込済みの行が消えます。</strong>
+            <ul class="plain-list">
+              <li v-for="(w, i) in shrinkWarnings" :key="i" :data-testid="'payout-preview-shrink-' + (w.payoutMonth || i)">{{ w.message }}</li>
+            </ul>
+          </div>
+
           <!-- エラー -->
           <div v-if="(preview.errors || []).length > 0" class="mb-4" data-testid="payout-preview-errors">
             <h3 class="sub-h">エラー({{ fmtNum(errorTotal) }}件)</h3>
@@ -238,7 +250,7 @@ watch(selectedClientId, () => { resetFlow(); loadList() })
                 <thead><tr><th style="width:90px">行</th><th>内容</th></tr></thead>
                 <tbody>
                   <tr v-for="(er, i) in preview.errors" :key="i">
-                    <td>{{ er.lineNo ?? '-' }}</td>
+                    <td>{{ errorLineLabel(er.lineNo) }}</td>
                     <td class="text-sm">{{ er.message }}</td>
                   </tr>
                 </tbody>
@@ -248,10 +260,10 @@ watch(selectedClientId, () => { resetFlow(); loadList() })
           </div>
 
           <!-- 警告 -->
-          <div v-if="hasWarnings" class="mb-4" data-testid="payout-preview-warnings">
+          <div v-if="otherWarnings.length > 0" class="mb-4" data-testid="payout-preview-warnings">
             <h3 class="sub-h">警告</h3>
             <ul class="plain-list">
-              <li v-for="(w, i) in preview.warnings" :key="i" class="alert alert-warning" style="margin-bottom:6px">
+              <li v-for="(w, i) in otherWarnings" :key="i" class="alert alert-warning" style="margin-bottom:6px">
                 {{ w.message }}<span v-if="w.count != null">({{ fmtNum(w.count) }}件)</span>
               </li>
             </ul>
@@ -269,8 +281,11 @@ watch(selectedClientId, () => { resetFlow(); loadList() })
                 <tbody>
                   <tr v-for="m in preview.months" :key="m.payoutMonth" :data-testid="'payout-preview-month-' + m.payoutMonth">
                     <td>{{ ymLabel(m.payoutMonth) }}</td>
-                    <td>{{ fmtNum(m.rowCount) }}</td>
-                    <td>{{ fmtNum(m.codeCount) }}</td>
+                    <td v-if="m.rowCount === 0" colspan="2" data-testid="payout-preview-no-deposit">宿泊税の入金なし</td>
+                    <template v-else>
+                      <td>{{ fmtNum(m.rowCount) }}</td>
+                      <td>{{ fmtNum(m.codeCount) }}</td>
+                    </template>
                     <td>
                       <span v-if="m.replaces" class="badge badge-processing">置き換え(既存 {{ fmtNum(m.replaces.rowCount) }}行)</span>
                       <span v-else class="text-sm text-gray">新規</span>
