@@ -443,7 +443,7 @@ onMounted(reload)
     <ConfirmDialog v-if="dialog === 'confirm'" title="申告を確定します" ok-label="確定する" :busy="busy" @ok="doConfirm" @cancel="dialog = null">
       <p>{{ periodLabel }}分の人泊と税額を確定し、数字を固定します。</p>
       <div class="table-wrapper" style="margin-top:8px;max-height:260px;overflow:auto">
-        <table data-testid="payout-decl-confirm-table">
+        <table class="confirm-table" data-testid="payout-decl-confirm-table">
           <thead><tr><th>施設</th><th>宿泊月</th><th class="num">人泊</th><th class="num">税額</th></tr></thead>
           <tbody>
             <tr v-for="r in confirmSnapshot" :key="r.facilityId + r.ym" :data-testid="'payout-decl-confirm-row-' + r.facilityId + '-' + r.ym">
@@ -470,6 +470,7 @@ onMounted(reload)
 
 <style scoped>
 .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.confirm-table { min-width: 0; }
 .num { text-align: right; white-space: nowrap; }
 .total-row { font-weight: 700; background: var(--color-gray-50); }
 </style>
