@@ -464,6 +464,7 @@ onMounted(reload)
 
     <ConfirmDialog v-if="dialog === 'cancel'" title="確定を取り消します" ok-label="取り消す" danger :busy="busy" @ok="doCancel" @cancel="dialog = null; cancelTarget = null">
       <p>{{ cancelTarget ? batchLabel(cancelTarget) : '' }}({{ cancelTarget ? batchFacilities(cancelTarget) : '' }})の確定を取り消し、保存した集計を削除します。</p>
+      <p v-if="cancelTarget && cancelTarget.hasExported" style="margin-top:8px" data-testid="payout-decl-cancel-exported-warning">この確定分はeLTAX用CSVを出力済みです。すでに申告に使った場合、取り消すと申告した数字と合わなくなります。</p>
     </ConfirmDialog>
   </div>
 </template>

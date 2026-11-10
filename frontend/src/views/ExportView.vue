@@ -12,6 +12,7 @@ const summaryStore = useSummaryStore()
 const masterStore = useMasterStore()
 const importStore = useImportStore()
 
+const exportNotice = ref('')
 const selectedClientId = ref(authStore.clientId || masterStore.clients[0]?.id || '')
 
 function getPeriodStart(s) {
@@ -188,6 +189,9 @@ async function downloadCSV(summary) {
   a.download = `eLTAX_納入申告_${yearMonth}_${facilityName}.csv`
   a.click()
   URL.revokeObjectURL(url)
+  exportNotice.value = summary.source === 'payout'
+    ? 'CSVを出力しました。申告に使ったあとは、確定の取消をしないでください。'
+    : ''
 
   // バックエンドAPIでexportedステータスをDB保存
   try {
@@ -292,6 +296,8 @@ async function downloadMonthlyReportPDF(summary) {
         </div>
       </div>
     </div>
+
+    <div v-if="exportNotice" class="alert alert-info" data-testid="export-notice">{{ exportNotice }}</div>
 
     <div class="card">
       <div class="card-header"><h2>出力可能な集計</h2></div>
