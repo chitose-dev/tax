@@ -13,6 +13,8 @@ import HistoryView from '@/views/HistoryView.vue'
 import FacilityManageView from '@/views/FacilityManageView.vue'
 import ClientSettingsView from '@/views/ClientSettingsView.vue'
 import ClientManageView from '@/views/ClientManageView.vue'
+import PayoutReservationsView from '@/views/PayoutReservationsView.vue'
+import PayoutDeclarationsView from '@/views/PayoutDeclarationsView.vue'
 import AccountManageView from '@/views/AccountManageView.vue'
 
 const routes = [
@@ -23,6 +25,8 @@ const routes = [
   { path: '/import/confirm', name: 'ImportConfirm', component: ImportConfirmView, meta: { requiresAuth: true } },
   { path: '/summary', name: 'Summary', component: SummaryView, meta: { requiresAuth: true } },
   { path: '/export', name: 'Export', component: ExportView, meta: { requiresAuth: true } },
+  { path: '/payout/reservations', name: 'PayoutReservations', component: PayoutReservationsView, meta: { requiresAuth: true } },
+  { path: '/payout/declarations', name: 'PayoutDeclarations', component: PayoutDeclarationsView, meta: { requiresAuth: true } },
   { path: '/history', name: 'History', component: HistoryView, meta: { requiresAuth: true } },
   { path: '/facilities', name: 'Facilities', component: FacilityManageView, meta: { requiresAuth: true } },
   { path: '/client-settings', name: 'ClientSettings', component: ClientSettingsView, meta: { requiresAuth: true } },

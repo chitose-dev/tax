@@ -13,8 +13,11 @@ const navItems = computed(() => {
     { to: '/', label: 'ダッシュボード', icon: '□' },
     { to: '/import', label: 'CSVインポート', icon: '↑' },
     { to: '/summary', label: '集計', icon: '≡' },
+    { heading: '送金明細(Airbnb)' },
+    { to: '/payout/reservations', label: '予約一覧', icon: '≣' },
+    { to: '/payout/declarations', label: '申告確定', icon: '✓' },
     { to: '/export', label: 'CSV出力', icon: '↓' },
-    { to: '/history', label: '履歴', icon: '◷' },
+    { to: '/history', label: '履歴', icon: '◷', separator: true },
     { to: '/facilities', label: '施設・部屋管理', icon: '⌂' },
   ]
   if (!authStore.isAdmin) {
@@ -47,8 +50,9 @@ function closeSidebar() {
 
   <nav :class="['sidebar', { 'sidebar-open': sidebarOpen }]">
     <ul class="sidebar-nav">
-      <li v-for="item in navItems" :key="item.to" :class="{ 'nav-separator': item.separator }">
-        <router-link :to="item.to" :class="['sidebar-link', { active: isActive(item.to) }]" @click="closeSidebar">
+      <li v-for="(item, idx) in navItems" :key="item.to || 'h' + idx" :class="{ 'nav-separator': item.separator }">
+        <div v-if="item.heading" class="sidebar-heading">{{ item.heading }}</div>
+        <router-link v-else-if="item.to"  :to="item.to" :class="['sidebar-link', { active: isActive(item.to) }]" @click="closeSidebar">
           <span class="sidebar-icon">{{ item.icon }}</span>
           {{ item.label }}
         </router-link>
@@ -79,6 +83,7 @@ function closeSidebar() {
 }
 .sidebar-link:hover { background: var(--color-gray-50); color: var(--color-gray-800); text-decoration: none; }
 .sidebar-link.active { background: var(--color-primary-light); color: var(--color-primary); }
+.sidebar-heading { padding: 12px 14px 4px; font-size: 12px; color: var(--color-gray-500); letter-spacing: 0.03em; }
 .sidebar-icon { font-size: 16px; width: 20px; text-align: center; }
 
 .sidebar-overlay { display: none; }
