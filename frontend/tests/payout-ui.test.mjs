@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {
   monthRangeLabel, batchPeriodLabel, buildPeriodRows, buildExpected, pickDefaultPeriod,
-  isResolutionItem, stateBadgeLabel, clearPersonsFields, errorLineLabel, grandRecordsLabel, missingImportMonths,
+  isResolutionItem, stateBadgeLabel, clearPersonsFields, errorLineLabel, grandRecordsLabel, missingImportMonths, nextMonthToImport,
 } from '../src/utils/payout-ui.js'
 import { getQuarterMonths } from '../src/utils/quarter.js'
 
@@ -109,6 +109,14 @@ assert.equal(grandRecordsLabel([]), '0')
   // 最初の取込月より前から始まる期間でも、期間の月は必要。取込の途中の欠けも拾う
   assert.deepEqual(missingImportMonths({ importMonths: ['2026-08', '2026-10'], periodMonths: ['2026-10'], taxStartYm: '2026-07' }), ['2026-09'])
   assert.deepEqual(missingImportMonths({ importMonths: [], periodMonths: q3, taxStartYm: '2026-07' }), [])
+}
+
+// ---- 翌月分(月末日チェックインの入金が載る月)の取込の案内 ----
+{
+  assert.equal(nextMonthToImport({ importMonths: ['2026-07', '2026-08', '2026-09'], lastMonth: '2026-09' }), '2026-10')
+  assert.equal(nextMonthToImport({ importMonths: ['2026-09', '2026-10'], lastMonth: '2026-09' }), '')
+  assert.equal(nextMonthToImport({ importMonths: ['2026-12'], lastMonth: '2026-12' }), '2027-01')
+  assert.equal(nextMonthToImport({ importMonths: [], lastMonth: '' }), '')
 }
 
 console.log('payout-ui: all tests passed')

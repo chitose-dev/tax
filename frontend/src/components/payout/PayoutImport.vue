@@ -280,7 +280,7 @@ watch(selectedClientId, () => { resetFlow(); loadList() })
                 <thead><tr><th>送金月</th><th>行数</th><th>予約数</th><th>既存の取込</th></tr></thead>
                 <tbody>
                   <tr v-for="m in preview.months" :key="m.payoutMonth" :data-testid="'payout-preview-month-' + m.payoutMonth">
-                    <td>{{ ymLabel(m.payoutMonth) }}</td>
+                    <td>{{ ymLabel(m.payoutMonth) }}<span v-if="m.partial" class="text-sm text-gray">(月の途中まで)</span></td>
                     <td v-if="m.rowCount === 0" colspan="2" data-testid="payout-preview-no-deposit">宿泊税の入金なし</td>
                     <template v-else>
                       <td>{{ fmtNum(m.rowCount) }}</td>
@@ -344,7 +344,7 @@ watch(selectedClientId, () => { resetFlow(); loadList() })
             <thead><tr><th>送金月</th><th>ファイル名</th><th>行数</th><th>予約数</th><th>取込日時</th><th></th></tr></thead>
             <tbody>
               <tr v-for="im in sortedImports" :key="im.id" :data-testid="'payout-import-row-' + im.payoutMonth">
-                <td>{{ ymLabel(im.payoutMonth) }}</td>
+                <td>{{ ymLabel(im.payoutMonth) }}<span v-if="im.partial" class="text-sm text-gray" :data-testid="'payout-import-partial-' + im.payoutMonth">(月の途中まで)</span></td>
                 <td class="text-sm">{{ im.fileName }}</td>
                 <td>{{ fmtNum(im.rowCount) }}</td>
                 <td>{{ fmtNum(im.codeCount) }}</td>

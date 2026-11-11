@@ -5,7 +5,7 @@ import { useMasterStore } from '@/stores/master'
 import { usePayoutStore } from '@/stores/payout'
 import { getQuarterMonths } from '@/utils/quarter'
 import { fmtNum, fmtYen, normYm, ymLabel, fmtDateTime, errorMessage } from '@/utils/payout-labels'
-import { monthRangeLabel, batchPeriodLabel, buildPeriodRows, buildExpected, pickDefaultPeriod, missingImportMonths } from '@/utils/payout-ui'
+import { monthRangeLabel, batchPeriodLabel, buildPeriodRows, buildExpected, pickDefaultPeriod, missingImportMonths, nextMonthToImport } from '@/utils/payout-ui'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 
 const authStore = useAuthStore()
@@ -145,9 +145,18 @@ const missingMonths = computed(() => {
   const periodMonths = [...new Set(ids.flatMap(monthsOfPeriodFor))]
   const starts = ids.map(id => String(facility(id)?.taxStartDate || '2026-07-01').slice(0, 7))
   return missingImportMonths({
-    importMonths: payoutStore.imports.map(i => i.payoutMonth),
+    importMonths: payoutStore.imports.filter(i => !i.partial).map(i => i.payoutMonth),
     periodMonths,
     taxStartYm: starts.sort()[0],
+  })
+})
+
+// 期間の最終月の翌月分が未取込(月末日チェックイン分が入っていない)。確定は止めない
+const nextMonthMissing = computed(() => {
+  if (!lastMonthOfPeriod.value || lastMonthOfPeriod.value > asOfYm.value || anyConfirmed.value) return ''
+  return nextMonthToImport({
+    importMonths: payoutStore.imports.map(i => i.payoutMonth),
+    lastMonth: lastMonthOfPeriod.value,
   })
 })
 
@@ -321,7 +330,7 @@ onMounted(reload)
                 </select>
               </div>
             </div>
-            <p class="text-sm text-gray" data-testid="payout-decl-asof">判定基準日: {{ asOf }}(取り込み済みの最新の送金月の末日)</p>
+            <p class="text-sm text-gray" data-testid="payout-decl-asof">判定基準日: {{ asOf }}(1か月分を取り込み済みの最新の送金月の末日)</p>
           </div>
         </div>
 
@@ -332,6 +341,9 @@ onMounted(reload)
               <span v-if="confirmBlock" class="text-sm text-gray" data-testid="payout-decl-block-reason">{{ confirmBlock }}</span>
               <button class="btn-primary" data-testid="payout-decl-confirm" :disabled="!!confirmBlock || busy" @click="openConfirm">確定する</button>
             </div>
+          </div>
+          <div v-if="nextMonthMissing" class="alert alert-warning" style="margin:0 16px 12px" data-testid="payout-decl-next-month-note">
+            {{ ymLabel(nextMonthMissing) }}分の送金明細がまだ取り込まれていません。月末日にチェックインした予約の入金は翌月の明細に載るため、{{ ymLabel(nextMonthMissing) }}分(月の途中まででかまいません)を取り込んでから確定してください。
           </div>
           <div v-if="recoveryCount > 0" class="alert alert-warning" style="margin:0 16px 12px" data-testid="payout-decl-recovery-note">
             回収候補の予約が {{ recoveryCount }} 件あります。回収リストに入れるか確認してください。<router-link to="/payout/reservations">予約一覧へ</router-link>
@@ -456,6 +468,9 @@ onMounted(reload)
         </table>
       </div>
       <p style="margin-top:8px" data-testid="payout-decl-confirm-total">人泊 {{ fmtNum(confirmSnapshot.reduce((s, r) => s + (Number(r.current?.personNights) || 0), 0)) }} / 税額 {{ fmtYen(confirmSnapshot.reduce((s, r) => s + (Number(r.current?.taxAmount) || 0), 0)) }}({{ confirmSnapshot.length }}件の施設・月)</p>
+      <div v-if="nextMonthMissing" class="alert alert-warning" style="margin-top:8px" data-testid="payout-decl-confirm-next-month-note">
+        {{ ymLabel(nextMonthMissing) }}分の送金明細が未取込です。月末日にチェックインした予約はこの確定に含まれません。
+      </div>
       <div v-if="recoveryCount > 0" class="alert alert-warning" style="margin-top:8px" data-testid="payout-decl-confirm-recovery-note">
         回収候補の予約が {{ recoveryCount }} 件あります。回収リストに入れるか確認してください。<router-link to="/payout/reservations">予約一覧へ</router-link>
       </div>

@@ -125,3 +125,13 @@ export function missingImportMonths({ importMonths, periodMonths, taxStartYm }) 
   }
   return out
 }
+
+// 期間の最終月の翌月。月末日にチェックインした予約の入金は翌月の送金明細に載るため、
+// 翌月分(月の途中まででよい)が未取込なら、その月を返す(取込済みなら '')。
+export function nextMonthToImport({ importMonths, lastMonth }) {
+  if (!lastMonth) return ''
+  let [y, m] = lastMonth.split('-').map(Number)
+  m++; if (m > 12) { m = 1; y++ }
+  const next = `${y}-${String(m).padStart(2, '0')}`
+  return (importMonths || []).includes(next) ? '' : next
+}
