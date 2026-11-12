@@ -5,7 +5,6 @@ export const FLAG_LABELS = {
   BASE_MISMATCH: '入金額と人数×泊数が合わない',
   NIGHTS_VARY: '泊数が行によって異なる(短縮・延泊)',
   OWNER_ONLY: '自社区分の入金がない',
-  NO_FULL_TAX: '滞在中で税額全額が空(人数は入金額からの推定)',
   MULTI_FACILITY: '施設が行によって異なる',
 }
 
