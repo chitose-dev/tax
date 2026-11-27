@@ -6,12 +6,14 @@ import { useImportStore } from '@/stores/import'
 import { useMasterStore } from '@/stores/master'
 import { parseFile, applyColumnMapping } from '@/utils/csv-parser'
 import { previewFacilityResolution } from '@/utils/facility-resolver'
+import PayoutImport from '@/components/payout/PayoutImport.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const importStore = useImportStore()
 const masterStore = useMasterStore()
 
+const mode = ref(null) // null: 種類の選択前, 'manual': 予約データ(手動マッピング), 'payout': Airbnb送金明細
 const step = ref(1) // 1: アップロード, 2: 列マッピング, 3: プレビュー
 const isLoading = ref(false)
 const error = ref('')
@@ -49,6 +51,12 @@ const optionalFields = [
 ]
 
 
+
+// 列マッピングで選んだ列だけをプレビューに出す(ゲスト名など選んでいない列は画面に出さない)
+const mappedColumns = computed(() => {
+  const idx = [...new Set(Object.values(mapping.value).filter(v => v !== null && v !== undefined && v !== ''))]
+  return idx.sort((a, b) => a - b)
+})
 
 // Step 3: プレビュー
 const previewResult = ref(null)
@@ -206,6 +214,24 @@ function reset() {
       <p>宿泊データをCSVまたはExcelファイルから取り込みます</p>
     </div>
 
+    <!-- 取込の種類 -->
+    <div v-if="!mode" class="mode-grid mb-4" data-testid="import-mode-chooser">
+      <button type="button" class="card mode-card" data-testid="import-mode-manual" @click="mode = 'manual'">
+        <strong>予約データ(手動マッピング)</strong>
+        <span class="text-sm text-gray">CSV/Excelの列を選んで宿泊データを取り込みます</span>
+      </button>
+      <button type="button" class="card mode-card" data-testid="import-mode-payout" @click="mode = 'payout'">
+        <strong>Airbnb送金明細</strong>
+        <span class="text-sm text-gray">送金明細CSVから宿泊税を取り込みます</span>
+      </button>
+    </div>
+    <div v-else class="mb-4">
+      <button type="button" class="btn-secondary btn-sm" data-testid="import-mode-change" @click="mode = null; reset()">取込の種類を選び直す</button>
+    </div>
+
+    <PayoutImport v-if="mode === 'payout'" />
+
+    <template v-if="mode === 'manual'">
     <!-- ステップインジケーター -->
     <div class="steps mb-4">
       <div :class="['step-item', { active: step >= 1 }]">1. ファイル選択</div>
@@ -293,16 +319,16 @@ function reset() {
         </div>
 
         <!-- サンプルデータ表示 -->
-        <div v-if="parsedRows.length > 0" style="margin-top:20px">
-          <h3 style="font-size:14px;font-weight:600;margin-bottom:8px">データプレビュー（先頭3行）</h3>
+        <div v-if="parsedRows.length > 0 && mappedColumns.length > 0" style="margin-top:20px">
+          <h3 style="font-size:14px;font-weight:600;margin-bottom:8px">データプレビュー（先頭3行・選択した列のみ）</h3>
           <div style="overflow-x:auto">
             <table>
               <thead>
-                <tr><th v-for="(h, i) in parsedHeaders" :key="i">{{ h || `列${i+1}` }}</th></tr>
+                <tr><th v-for="i in mappedColumns" :key="i">{{ parsedHeaders[i] || `列${i+1}` }}</th></tr>
               </thead>
               <tbody>
                 <tr v-for="(row, ri) in parsedRows.slice(0, 3)" :key="ri">
-                  <td v-for="(cell, ci) in row" :key="ci" class="text-sm">{{ cell }}</td>
+                  <td v-for="ci in mappedColumns" :key="ci" class="text-sm">{{ row[ci] }}</td>
                 </tr>
               </tbody>
             </table>
@@ -392,10 +418,14 @@ function reset() {
         </button>
       </div>
     </div>
+    </template>
   </div>
 </template>
 
 <style scoped>
+.mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.mode-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 20px; cursor: pointer; font-family: inherit; }
+.mode-card:hover { border-color: var(--color-primary); }
 .steps { display: flex; gap: 4px; }
 .step-item {
   flex: 1; text-align: center; padding: 10px; background: var(--color-gray-100);

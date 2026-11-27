@@ -1,18 +1,36 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useImportStore } from '@/stores/import'
 import { useSummaryStore } from '@/stores/summary'
 import { useMasterStore } from '@/stores/master'
+import { usePayoutStore } from '@/stores/payout'
 
 const authStore = useAuthStore()
 const importStore = useImportStore()
 const summaryStore = useSummaryStore()
 const masterStore = useMasterStore()
+const payoutStore = usePayoutStore()
 
 const clientId = computed(() => authStore.isAdmin ? null : authStore.clientId)
 
+// 送金明細(Airbnb): 集計対象の予約件数と要確認の件数(一般ユーザーのみ。失敗しても他の表示には影響させない)
+const payoutStats = ref({ loaded: false, counted: 0, review: 0 })
+async function loadPayoutStats() {
+  if (!clientId.value) return
+  try {
+    const res = await payoutStore.loadReservations(clientId.value)
+    const list = res.reservations || []
+    payoutStats.value = {
+      loaded: true,
+      counted: list.filter(r => r.state === 'counted').length,
+      review: list.filter(r => r.needsReview).length,
+    }
+  } catch { /* 表示しないだけ */ }
+}
+
 onMounted(async () => {
+  loadPayoutStats()
   await Promise.all([
     importStore.fetchImportLogs(clientId.value),
     importStore.fetchLodgingRecords(clientId.value),
@@ -195,6 +213,15 @@ const clientOverview = computed(() => {
           <div class="card-body">
             <div class="stat-label">未確定集計</div>
             <div class="stat-value">{{ stats.draftSummaries }}</div>
+          </div>
+        </div>
+        <div v-if="payoutStats.loaded" class="stat-card card" data-testid="dashboard-payout-card">
+          <div class="card-body">
+            <div class="stat-label">送金明細の予約</div>
+            <div class="stat-value" data-testid="dashboard-payout-count">{{ payoutStats.counted.toLocaleString() }}</div>
+            <div class="stat-sub">
+              要確認: <router-link to="/payout/reservations" data-testid="dashboard-payout-review">{{ payoutStats.review.toLocaleString() }}件</router-link>
+            </div>
           </div>
         </div>
       </div>

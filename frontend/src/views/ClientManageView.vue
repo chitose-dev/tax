@@ -94,7 +94,7 @@ const ClientFormInline = {
   props: { client: Object },
   emits: ['save', 'close'],
   setup(props, { emit }) {
-    const form = ref({ clientCode: '', clientName: '', urlSlug: '', representative: '', address: '', postalCode: '', phone: '', email: '', corporateType: 1, corporateNumber: '', personalNumber: '', notes: '', isActive: true })
+    const form = ref({ clientCode: '', clientName: '', urlSlug: '', representative: '', address: '', postalCode: '', phone: '', email: '', corporateType: 1, corporateNumber: '', personalNumber: '', notes: '', isActive: true, payoutOwnPayeeNamesText: '', payoutOwnShareDivisor: 30 })
     const validationError = ref('')
     const postalLoading = ref(false)
     function onPostalInput() {
@@ -116,7 +116,7 @@ const ClientFormInline = {
       postalLoading.value = false
     }
     onMounted(() => {
-      if (props.client) form.value = { clientCode: props.client.clientCode||'', clientName: props.client.clientName||'', urlSlug: props.client.urlSlug||'', representative: props.client.representative||'', address: props.client.address||'', postalCode: props.client.postalCode||'', phone: props.client.phone||'', email: props.client.email||'', corporateType: props.client.corporateType ?? 1, corporateNumber: props.client.corporateNumber||'', personalNumber: props.client.personalNumber||'', notes: props.client.notes||'', isActive: props.client.isActive !== false }
+      if (props.client) form.value = { clientCode: props.client.clientCode||'', clientName: props.client.clientName||'', urlSlug: props.client.urlSlug||'', representative: props.client.representative||'', address: props.client.address||'', postalCode: props.client.postalCode||'', phone: props.client.phone||'', email: props.client.email||'', corporateType: props.client.corporateType ?? 1, corporateNumber: props.client.corporateNumber||'', personalNumber: props.client.personalNumber||'', notes: props.client.notes||'', isActive: props.client.isActive !== false, payoutOwnPayeeNamesText: (props.client.payoutOwnPayeeNames||[]).join('\n'), payoutOwnShareDivisor: props.client.payoutOwnShareDivisor ?? 30 }
     })
     return { form, validationError, postalLoading, lookupAddress, onPostalInput, submit() {
       validationError.value = ''
@@ -126,7 +126,14 @@ const ClientFormInline = {
         validationError.value = 'URLパラメータは半角英数字・ハイフン・アンダースコアのみ（64文字以内）'
         return
       }
-      emit('save', { ...form.value, urlSlug: slug || null })
+      const divisor = Number(form.value.payoutOwnShareDivisor)
+      if (!Number.isInteger(divisor) || divisor <= 0) { validationError.value = '自社取り分の額は1以上の整数で入力してください'; return }
+      const { payoutOwnPayeeNamesText, ...rest } = form.value
+      emit('save', {
+        ...rest, urlSlug: slug || null,
+        payoutOwnPayeeNames: payoutOwnPayeeNamesText.split('\n').map(x => x.trim()).filter(Boolean),
+        payoutOwnShareDivisor: divisor,
+      })
     } }
   },
   template: `<form @submit.prevent="submit">
@@ -142,6 +149,8 @@ const ClientFormInline = {
     <div class="form-group"><label>個人/法人区分</label><select v-model="form.corporateType"><option :value="1">法人</option><option :value="2">個人</option></select></div>
     <div v-if="form.corporateType !== 2" class="form-group"><label>法人番号</label><input v-model="form.corporateNumber" maxlength="13" placeholder="13桁（法人の場合）" /></div>
     <div v-if="form.corporateType === 2" class="form-group"><label>個人番号</label><input v-model="form.personalNumber" maxlength="12" placeholder="12桁（個人の場合）" /></div>
+    <div class="form-group"><label>Airbnb送金明細: 自社の送金先名(1行に1つ)</label><textarea v-model="form.payoutOwnPayeeNamesText" rows="3" data-testid="client-payee-names"></textarea><p class="form-hint">送金明細の「詳細」列にある送金先名。登録がないと送金明細を取り込めません。</p></div>
+    <div class="form-group"><label>Airbnb送金明細: 自社取り分(1人1泊あたり円)</label><input v-model.number="form.payoutOwnShareDivisor" type="number" min="1" class="input-small" data-testid="client-share-divisor" /></div>
     <div class="form-group"><label>備考</label><textarea v-model="form.notes" rows="2" maxlength="500"></textarea></div>
     <div class="form-group"><label class="checkbox"><input type="checkbox" v-model="form.isActive" />有効</label></div>
     <div class="modal-actions"><button type="button" class="btn-secondary" @click="$emit('close')">キャンセル</button><button type="submit" class="btn-primary">保存</button></div>

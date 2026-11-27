@@ -255,7 +255,7 @@ const FacilityFormInline = {
       // 自治体・eLTAX情報
       municipalityCode: '43100', municipalityName: '熊本市', municipalityChief: '熊本市長',
       taxOfficeCode: '001', taxpayerCode: '',
-      taxRatePerPersonNight: 200, quarterStartMonth: 12,
+      taxRatePerPersonNight: 200, quarterStartMonth: 12, taxStartDate: '2026-07-01',
     })
     const validationError = ref('')
     onMounted(() => {
@@ -272,6 +272,7 @@ const FacilityFormInline = {
           taxpayerCode: f.taxpayerCode || '',
           taxRatePerPersonNight: f.taxRatePerPersonNight ?? 200,
           quarterStartMonth: f.quarterStartMonth ?? 12,
+          taxStartDate: f.taxStartDate || '2026-07-01',
         }
       } else if (props.defaultClientId) {
         form.value.clientId = props.defaultClientId
@@ -303,6 +304,7 @@ const FacilityFormInline = {
         taxpayerCode: form.value.taxpayerCode || null,
         taxRatePerPersonNight: Number(form.value.taxRatePerPersonNight),
         quarterStartMonth: Number(form.value.quarterStartMonth),
+        taxStartDate: form.value.taxStartDate || '2026-07-01',
       }
       if (form.value.address?.trim()) data.address = form.value.address
       if (form.value.phone?.trim()) data.phone = form.value.phone
@@ -332,6 +334,7 @@ const FacilityFormInline = {
     <div class="form-group"><label>義務者番号</label><input v-model="form.taxpayerCode" maxlength="20" placeholder="自治体から発行された番号" /><p class="form-hint">自治体ごとに異なる事業者番号</p></div>
     <div class="form-group"><label>税率（1人1泊あたり円）</label><input v-model.number="form.taxRatePerPersonNight" type="number" min="0" class="input-small" /></div>
     <div class="form-group"><label>四半期Q1の開始月</label><input v-model.number="form.quarterStartMonth" type="number" min="1" max="12" class="input-small" /><p class="form-hint">熊本市=12（前年12月〜2月）／一般=1（1〜3月）／会計年度=4</p></div>
+    <div class="form-group"><label>課税開始日</label><input v-model="form.taxStartDate" type="date" class="input-small" data-testid="facility-tax-start-date" /><p class="form-hint">Airbnb送金明細の計算で、この日より前の宿泊は数えません(既定 2026-07-01)</p></div>
 
     <div class="modal-actions"><button type="button" class="btn-secondary" @click="$emit('close')">キャンセル</button><button type="submit" class="btn-primary">保存</button></div>
   </form>`

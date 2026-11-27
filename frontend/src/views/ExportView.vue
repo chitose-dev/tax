@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useSummaryStore } from '@/stores/summary'
 import { useMasterStore } from '@/stores/master'
 import { useImportStore } from '@/stores/import'
-import { generateMonthlyReportPDF } from '@/lib/monthly-report'
+import { generateMonthlyReportPDF, generatePayoutMonthlyReportPDF } from '@/lib/monthly-report'
 import { getQuarterMonths as getQuarterMonthsForFacility } from '@/utils/quarter'
 
 const authStore = useAuthStore()
@@ -12,6 +12,7 @@ const summaryStore = useSummaryStore()
 const masterStore = useMasterStore()
 const importStore = useImportStore()
 
+const exportNotice = ref('')
 const selectedClientId = ref(authStore.clientId || masterStore.clients[0]?.id || '')
 
 function getPeriodStart(s) {
@@ -28,6 +29,17 @@ function getPeriodEnd(s) {
 
 // 集計データをロード
 onMounted(async () => {
+  // 一般ユーザーは /clients 一覧を取れず masterStore.clients が空のため、自社の情報だけ取得する
+  // (月計表の「徴収義務者」・eLTAX CSV の「氏名又は名称」に使う)
+  if (!authStore.isAdmin && authStore.clientId && !masterStore.getClientById(authStore.clientId)) {
+    try {
+      const { api } = await import('@/lib/api')
+      const own = await api.get(`/clients/${authStore.clientId}`)
+      if (own) masterStore.clients.push(own)
+    } catch (e) {
+      console.error('[ExportView] 自社の事業者情報を取得できませんでした:', e)
+    }
+  }
   if (selectedClientId.value) {
     await summaryStore.loadSummaries(selectedClientId.value)
   }
@@ -79,6 +91,10 @@ function getClientCode(clientId) {
 
 function getYearMonthForEltax(summary) {
   if (summary.yearMonth) return summary.yearMonth.replace('-', '')
+  // 四半期は、保存されている構成月(summary.quarterMonths)の最終月を使う
+  if (Array.isArray(summary.quarterMonths) && summary.quarterMonths.length > 0) {
+    return String(summary.quarterMonths[summary.quarterMonths.length - 1]).replace('-', '')
+  }
   if (summary.yearQuarter) {
     const [y, qStr] = summary.yearQuarter.split('-Q')
     const q = parseInt(qStr)
@@ -134,7 +150,7 @@ function generateEltaxCSV(summary, client, facility) {
     facility?.phone || '',                       // 28: 施設電話番号
     yearMonth,                                   // 29: 納入税額－行為年月
     '宿泊税（定額）',                            // 30: 申告区分１
-    String(facility?.taxRatePerPersonNight ?? 200), // 31: 申告区分１【税率】
+    String(summary.taxRate ?? facility?.taxRatePerPersonNight ?? 200), // 31: 申告区分１【税率】
     String(taxableNights),                       // 32: 申告区分１【宿泊数】
     String(taxAmount),                           // 33: 申告区分１【税額】
   ]
@@ -173,6 +189,9 @@ async function downloadCSV(summary) {
   a.download = `eLTAX_納入申告_${yearMonth}_${facilityName}.csv`
   a.click()
   URL.revokeObjectURL(url)
+  exportNotice.value = summary.source === 'payout'
+    ? 'CSVを出力しました。申告に使ったあとは、確定の取消をしないでください。'
+    : ''
 
   // バックエンドAPIでexportedステータスをDB保存
   try {
@@ -217,6 +236,18 @@ async function downloadMonthlyReportPDF(summary) {
     const facilityCode = facility?.facilityCode || ''
     const clientCode = client?.clientCode || ''
     const clientName = client?.clientName || ''
+
+    // 送金明細から確定した集計は、保存したスナップショット(payoutMonths)から作る
+    if (summary.source === 'payout') {
+      const payoutMonths = [...(summary.payoutMonths || [])].sort((a, b) => String(a.yearMonth).localeCompare(String(b.yearMonth)))
+      await generatePayoutMonthlyReportPDF({
+        facilityName, facilityCode, clientName,
+        taxpayerCode: facility?.taxpayerCode || clientCode,
+        taxRate: summary.taxRate ?? facility?.taxRatePerPersonNight ?? 200,
+        months: payoutMonths,
+      })
+      return
+    }
 
     // 対象月のリストを構築
     let yearMonths = []
@@ -266,6 +297,8 @@ async function downloadMonthlyReportPDF(summary) {
       </div>
     </div>
 
+    <div v-if="exportNotice" class="alert alert-info" data-testid="export-notice">{{ exportNotice }}</div>
+
     <div class="card">
       <div class="card-header"><h2>出力可能な集計</h2></div>
       <div class="card-body" style="padding:0">
@@ -284,7 +317,7 @@ async function downloadMonthlyReportPDF(summary) {
           </thead>
           <tbody>
             <tr v-for="s in confirmedSummaries" :key="s.id">
-              <td>{{ s.yearQuarter || s.yearMonth }}</td>
+              <td>{{ s.yearQuarter || s.yearMonth }}<span v-if="s.source === 'payout'" class="text-sm text-gray"> (送金明細)</span></td>
               <td>{{ getFacilityName(s.facilityId) }}</td>
               <td>{{ s.periodType === 'quarterly' ? '四半期' : '月次' }}</td>
               <td>{{ (s.taxablePersonNights)?.toLocaleString() }}</td>
@@ -292,10 +325,10 @@ async function downloadMonthlyReportPDF(summary) {
               <td><span :class="['badge', 'badge-' + s.status]">{{ s.status === 'exported' ? '出力済' : '確定' }}</span></td>
               <td style="text-align:right;white-space:nowrap">
                 <span v-if="hasDuplicateExportWarning(s)" style="color:var(--warning-color,#f39c12);font-size:0.85em;margin-right:6px" title="同期間の月次集計が既に出力済みです。二重申告にご注意ください。">⚠️ 月次出力済</span>
-                <button class="btn-primary btn-sm" @click="downloadCSV(s)">
+                <button class="btn-primary btn-sm" :data-testid="'export-csv-' + s.id" @click="downloadCSV(s)">
                   {{ s.status === 'exported' ? '再ダウンロード' : 'CSV出力' }}
                 </button>
-                <button class="btn-primary btn-sm" style="margin-left:4px;background:var(--secondary-color,#6c757d)" @click="downloadMonthlyReportPDF(s)">
+                <button class="btn-primary btn-sm" style="margin-left:4px;background:var(--secondary-color,#6c757d)" :data-testid="'export-pdf-' + s.id" @click="downloadMonthlyReportPDF(s)">
                   月計表PDF
                 </button>
               </td>

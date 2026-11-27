@@ -58,7 +58,8 @@ const editing = ref(false)
 const form = ref({
   clientCode: '', clientName: '', representative: '',
   postalCode: '', address: '', phone: '', email: '',
-  corporateType: 1, corporateNumber: '', personalNumber: '', notes: ''
+  corporateType: 1, corporateNumber: '', personalNumber: '', notes: '',
+  payoutOwnPayeeNamesText: '', payoutOwnShareDivisor: 30
 })
 
 function startEdit() {
@@ -75,7 +76,9 @@ function startEdit() {
       corporateType: c.corporateType ?? 1,
       corporateNumber: c.corporateNumber || '',
       personalNumber: c.personalNumber || '',
-      notes: c.notes || ''
+      notes: c.notes || '',
+      payoutOwnPayeeNamesText: (c.payoutOwnPayeeNames || []).join('\n'),
+      payoutOwnShareDivisor: c.payoutOwnShareDivisor ?? 30
     }
   }
   editing.value = true
@@ -109,9 +112,19 @@ async function saveSettings() {
     formError.value = '事業者名は必須です（空白のみは不可）'
     return
   }
+  const divisor = Number(form.value.payoutOwnShareDivisor)
+  if (!Number.isInteger(divisor) || divisor <= 0) {
+    formError.value = '自社取り分の額は1以上の整数で入力してください'
+    return
+  }
   saving.value = true
   try {
-    await masterStore.updateClient(authStore.clientId, { ...form.value })
+    const { payoutOwnPayeeNamesText, ...rest } = form.value
+    await masterStore.updateClient(authStore.clientId, {
+      ...rest,
+      payoutOwnPayeeNames: payoutOwnPayeeNamesText.split('\n').map(x => x.trim()).filter(Boolean),
+      payoutOwnShareDivisor: divisor,
+    })
     editing.value = false
   } catch (e) {
     formError.value = '保存に失敗しました: ' + (e.data?.detail || e.message || '不明なエラー')
@@ -189,6 +202,19 @@ function cancelEdit() {
               <div class="detail-label">個人番号</div>
               <div class="detail-value">{{ myClient.personalNumber || '未設定' }}</div>
             </div>
+            <div class="detail-item detail-full" data-testid="settings-payout-view">
+              <div class="detail-label">Airbnb送金明細: 自社の送金先名</div>
+              <div class="detail-value">
+                <template v-if="(myClient.payoutOwnPayeeNames || []).length">
+                  <div v-for="n in myClient.payoutOwnPayeeNames" :key="n">{{ n }}</div>
+                </template>
+                <template v-else>未設定</template>
+              </div>
+            </div>
+            <div class="detail-item">
+              <div class="detail-label">Airbnb送金明細: 自社取り分(1人1泊あたり)</div>
+              <div class="detail-value">{{ myClient.payoutOwnShareDivisor ?? 30 }}円</div>
+            </div>
             <div v-if="myClient.notes" class="detail-item detail-full">
               <div class="detail-label">備考</div>
               <div class="detail-value">{{ myClient.notes }}</div>
@@ -215,6 +241,8 @@ function cancelEdit() {
             <div class="form-group"><label>個人/法人区分</label><select v-model="form.corporateType"><option :value="1">法人</option><option :value="2">個人</option></select></div>
             <div v-if="form.corporateType !== 2" class="form-group"><label>法人番号</label><input v-model="form.corporateNumber" maxlength="13" placeholder="13桁（法人の場合）" /></div>
             <div v-if="form.corporateType === 2" class="form-group"><label>個人番号</label><input v-model="form.personalNumber" maxlength="12" placeholder="12桁（個人の場合）" /></div>
+            <div class="form-group"><label>Airbnb送金明細: 自社の送金先名(1行に1つ)</label><textarea v-model="form.payoutOwnPayeeNamesText" rows="3" data-testid="settings-payee-names"></textarea><p class="form-hint">送金明細の「詳細」列にある送金先名を登録します。登録がないと送金明細を取り込めません。</p></div>
+            <div class="form-group"><label>Airbnb送金明細: 自社取り分(1人1泊あたり円)</label><input v-model.number="form.payoutOwnShareDivisor" type="number" min="1" class="input-small" data-testid="settings-share-divisor" /></div>
             <div class="form-group"><label>備考</label><textarea v-model="form.notes" rows="2" maxlength="500"></textarea></div>
             <div class="flex gap-2" style="margin-top: 20px;">
               <button type="submit" class="btn-primary" :disabled="saving">{{ saving ? '保存中...' : '保存' }}</button>
