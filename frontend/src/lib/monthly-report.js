@@ -388,7 +388,9 @@ export async function buildPayoutMonthlyReportDoc({
   // 施設情報(2段)
   let y = 18
   const h1 = 5.5
-  box(L, y, 24, h1, '指定番号', { fill: GREY })
+  // 見出しは現行の月計表と同じ「施設番号 - 施設連番」。facilityCode は eLTAX の施設番号(例 200011-01)で、
+  // 見本の「指定番号」(例 47)とは別の番号のため(改修仕様書 5-2: ヘッダー項目は現行の月計表に合わせてよい)
+  box(L, y, 24, h1, '施設番号 - 施設連番', { fill: GREY, size: 6.5 })
   box(L + 24, y, 40, h1, facilityCode || '')
   box(L + 64, y, 24, h1, '施設名称', { fill: GREY })
   box(L + 88, y, W - 88, h1, facilityName || '')
