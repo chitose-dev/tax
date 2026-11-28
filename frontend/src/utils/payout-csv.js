@@ -60,10 +60,18 @@ export function extractPayoutRows(headers, dataRows) {
     }
   }
 
+  // 見出しより列が多い行は、金額などに引用符なしのカンマが入って列がずれている(手で作り直したCSV)。
+  // ずれたまま読むと金額が別の列の値になるので、取込全体を止める。末尾に空のセルが多いだけの行は対象外
+  const headerLen = (headers || []).length
+  const shifted = []
   const rows = []
   dataRows.forEach((row, i) => {
     const lineNo = i + 2 // ヘッダーを1行目とした、データ行の順番
     const kind = cell(row, index.kind)
+    if ((kind === KIND_PAYOUT || SAVED_KINDS.has(kind)) && row.length > headerLen
+        && row.slice(headerLen).some(c => String(c ?? '').trim() !== '')) {
+      shifted.push(lineNo)
+    }
     if (kind === KIND_PAYOUT) {
       const detail = cell(row, index.detail)
       const comma = detail.indexOf(',')
@@ -91,6 +99,13 @@ export function extractPayoutRows(headers, dataRows) {
     // それ以外の種別は送らない
   })
 
+  if (shifted.length > 0) {
+    const where = shifted.slice(0, 5).join('、') + (shifted.length > 5 ? ` ほか${shifted.length - 5}行` : '')
+    return {
+      ok: false,
+      error: `列の数が見出しより多い行があります(${where}行目)。金額などに区切りのカンマが入って、列がずれている可能性があります。Airbnbからダウンロードしたままのファイルを選んでください`,
+    }
+  }
   if (rows.length === 0) {
     return { ok: false, error: '取り込める行がありません(送金・宿泊税に関する行が見つかりません)' }
   }

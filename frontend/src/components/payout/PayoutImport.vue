@@ -118,15 +118,17 @@ async function doImport(replace) {
 }
 
 async function loadList() {
-  if (!selectedClientId.value) { payoutStore.imports = []; return }
+  const cid = selectedClientId.value
+  if (!cid) { payoutStore.imports = []; return }
   listLoading.value = true
   listError.value = ''
   try {
-    await payoutStore.loadImports(selectedClientId.value)
+    await payoutStore.loadImports(cid)
   } catch (e) {
-    listError.value = errorMessage(e, '取込済みの一覧を読み込めませんでした')
+    // 読み込み中に事業者を切り替えた場合、前の事業者の失敗は表示しない
+    if (cid === selectedClientId.value) listError.value = errorMessage(e, '取込済みの一覧を読み込めませんでした')
   } finally {
-    listLoading.value = false
+    if (cid === selectedClientId.value) listLoading.value = false
   }
 }
 
@@ -158,7 +160,7 @@ const sortedImports = computed(() =>
 )
 
 onMounted(loadList)
-watch(selectedClientId, () => { resetFlow(); loadList() })
+watch(selectedClientId, () => { resetFlow(); payoutStore.clearLoaded(); loadList() })
 </script>
 
 <template>

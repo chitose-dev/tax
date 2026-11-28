@@ -20,6 +20,9 @@ export const usePayoutStore = defineStore('payout', () => {
 
   let pendingUpload = null // { clientId, fileName, rows }
 
+  // 読み込みの通し番号。事業者を切り替えた直後に、前の事業者の応答が後から届いても表示を上書きしない
+  const seq = { imports: 0, reservations: 0, declarations: 0, adjustments: 0 }
+
   async function api() {
     return (await import('@/lib/api')).api
   }
@@ -47,7 +50,9 @@ export const usePayoutStore = defineStore('payout', () => {
   }
 
   async function loadImports(clientId) {
+    const mine = ++seq.imports
     const res = await (await api()).get('/payouts/imports', { clientId })
+    if (mine !== seq.imports) return imports.value // 古い応答は捨てる
     imports.value = asList(res, 'imports')
     return imports.value
   }
@@ -59,7 +64,9 @@ export const usePayoutStore = defineStore('payout', () => {
 
   // ---- 予約一覧 ----
   async function loadReservations(clientId) {
+    const mine = ++seq.reservations
     const res = await (await api()).get('/payouts/reservations', { clientId })
+    if (mine !== seq.reservations) return reservations.value // 古い応答は捨てる
     reservations.value = {
       asOf: res?.asOf ?? null,
       reservations: asList(res, 'reservations'),
@@ -74,7 +81,9 @@ export const usePayoutStore = defineStore('payout', () => {
 
   // ---- 手動調整 ----
   async function loadAdjustments(clientId) {
+    const mine = ++seq.adjustments
     const res = await (await api()).get('/payouts/adjustments', { clientId })
+    if (mine !== seq.adjustments) return adjustments.value // 古い応答は捨てる
     adjustments.value = asList(res, 'adjustments', 'items')
     return adjustments.value
   }
@@ -90,7 +99,9 @@ export const usePayoutStore = defineStore('payout', () => {
 
   // ---- 申告確定 ----
   async function loadDeclarations(clientId) {
+    const mine = ++seq.declarations
     const res = await (await api()).get('/payouts/declarations', { clientId })
+    if (mine !== seq.declarations) return declarations.value // 古い応答は捨てる
     declarations.value = {
       asOf: res?.asOf ?? null,
       months: asList(res, 'months'),
@@ -106,11 +117,18 @@ export const usePayoutStore = defineStore('payout', () => {
     return (await api()).post('/payouts/declarations/cancel', { clientId, batchId })
   }
 
-  function reset() {
+  // 読み込んだ内容を消す(事業者の切り替え時)。読み込み中の応答も捨てる
+  function clearLoaded() {
+    for (const k of Object.keys(seq)) seq[k]++
     imports.value = []
     reservations.value = null
     declarations.value = null
     adjustments.value = []
+  }
+
+  // ログアウト時: 取込途中のファイルの行も含めて全部消す
+  function reset() {
+    clearLoaded()
     pendingUpload = null
   }
 
@@ -119,6 +137,6 @@ export const usePayoutStore = defineStore('payout', () => {
     setPendingUpload, clearPendingUpload, preview, runImport, loadImports, deleteImport,
     loadReservations, saveOverride,
     loadAdjustments, createAdjustment, updateAdjustment, deleteAdjustment,
-    loadDeclarations, confirmDeclaration, cancelDeclaration, reset,
+    loadDeclarations, confirmDeclaration, cancelDeclaration, clearLoaded, reset,
   }
 })

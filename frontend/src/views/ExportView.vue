@@ -13,6 +13,10 @@ const masterStore = useMasterStore()
 const importStore = useImportStore()
 
 const exportNotice = ref('')
+const exportError = ref('')
+// 施設(無効にした施設は一覧に出ない)や事業者の情報が取れないまま出力すると、
+// 施設番号・施設名称が空欄、証票番号が別の番号のファイルになるため、出力を止める
+const MISSING_MASTER_MESSAGE = '事業者または施設の情報を取得できないため、出力できません。画面を読み込み直してください(無効にした施設の分は出力できません)。'
 const selectedClientId = ref(authStore.clientId || masterStore.clients[0]?.id || '')
 
 function getPeriodStart(s) {
@@ -176,6 +180,12 @@ function generateEltaxCSV(summary, client, facility) {
 async function downloadCSV(summary) {
   const client = masterStore.getClientById(summary.clientId)
   const facility = masterStore.facilities.find(f => f.id === summary.facilityId)
+  exportError.value = ''
+  if (!client || !facility) {
+    exportNotice.value = ''
+    exportError.value = MISSING_MASTER_MESSAGE
+    return
+  }
 
   const csv = generateEltaxCSV(summary, client, facility)
 
@@ -232,6 +242,11 @@ async function downloadMonthlyReportPDF(summary) {
   try {
     const facility = masterStore.facilities.find(f => f.id === summary.facilityId)
     const client = masterStore.clients.find(c => c.id === summary.clientId)
+    exportError.value = ''
+    if (!client || !facility) {
+      exportError.value = MISSING_MASTER_MESSAGE
+      return
+    }
     const facilityName = facility?.facilityName || ''
     const facilityCode = facility?.facilityCode || ''
     const clientCode = client?.clientCode || ''
@@ -297,6 +312,7 @@ async function downloadMonthlyReportPDF(summary) {
       </div>
     </div>
 
+    <div v-if="exportError" class="alert alert-error" data-testid="export-error">{{ exportError }}</div>
     <div v-if="exportNotice" class="alert alert-info" data-testid="export-notice">{{ exportNotice }}</div>
 
     <div class="card">

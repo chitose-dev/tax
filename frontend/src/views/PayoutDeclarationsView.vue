@@ -251,20 +251,23 @@ const corrections = computed(() =>
 )
 
 async function reload() {
-  if (!selectedClientId.value) { payoutStore.declarations = null; return }
+  const cid = selectedClientId.value
+  if (!cid) { payoutStore.declarations = null; return }
   loading.value = true
   loadError.value = ''
   try {
-    await Promise.all([payoutStore.loadDeclarations(selectedClientId.value), payoutStore.loadImports(selectedClientId.value)])
+    await Promise.all([payoutStore.loadDeclarations(cid), payoutStore.loadImports(cid)])
+    if (cid !== selectedClientId.value) return // 読み込み中に事業者を切り替えた
     if (!periodOptions.value.some(o => o.value === periodKey.value)) selectDefaultPeriod()
   } catch (e) {
-    loadError.value = errorMessage(e, '申告の状況を読み込めませんでした')
+    if (cid === selectedClientId.value) loadError.value = errorMessage(e, '申告の状況を読み込めませんでした')
   } finally {
-    loading.value = false
+    if (cid === selectedClientId.value) loading.value = false
   }
 }
 
-watch(selectedClientId, () => { periodKey.value = ''; facilityFilter.value = ''; notice.value = ''; actionError.value = ''; reload() })
+// 事業者を切り替えたら、前の事業者の表示を消してから読み込む
+watch(selectedClientId, () => { periodKey.value = ''; facilityFilter.value = ''; notice.value = ''; actionError.value = ''; payoutStore.clearLoaded(); reload() })
 watch(periodType, () => selectDefaultPeriod())
 watch(facilityFilter, () => { if (!periodOptions.value.some(o => o.value === periodKey.value)) selectDefaultPeriod() })
 onMounted(reload)

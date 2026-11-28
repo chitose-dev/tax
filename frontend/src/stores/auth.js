@@ -76,6 +76,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // 前の人の送金明細(予約一覧・申告・取込途中のファイルの行)を画面に残さない
+  async function _clearPayoutData() {
+    try {
+      const { usePayoutStore } = await import('@/stores/payout')
+      usePayoutStore().reset()
+    } catch { /* ignore */ }
+  }
+
   async function logout() {
     if (!USE_MOCK) {
       const { signOut } = await import('firebase/auth')
@@ -84,6 +92,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
     user.value = null
     userProfile.value = null
+    await _clearPayoutData()
     // ログアウト時にキャッシュクリア
     try {
       const { clearCache } = await import('@/lib/cache')
@@ -135,6 +144,7 @@ export const useAuthStore = defineStore('auth', () => {
         } else {
           user.value = null
           userProfile.value = null
+          await _clearPayoutData()
         }
       })
     } catch (e) {

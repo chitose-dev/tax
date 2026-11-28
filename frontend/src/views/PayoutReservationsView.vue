@@ -56,15 +56,17 @@ const FILTERS = [
 ]
 
 async function load() {
-  if (!selectedClientId.value) { payoutStore.reservations = null; return }
+  const cid = selectedClientId.value
+  if (!cid) { payoutStore.reservations = null; return }
   loading.value = true
   loadError.value = ''
   try {
-    await payoutStore.loadReservations(selectedClientId.value)
+    await payoutStore.loadReservations(cid)
   } catch (e) {
-    loadError.value = errorMessage(e, '予約一覧を読み込めませんでした')
+    // 読み込み中に事業者を切り替えた場合、前の事業者の失敗は表示しない
+    if (cid === selectedClientId.value) loadError.value = errorMessage(e, '予約一覧を読み込めませんでした')
   } finally {
-    loading.value = false
+    if (cid === selectedClientId.value) loading.value = false
   }
 }
 
@@ -136,15 +138,16 @@ const clientFacilities = computed(() =>
 )
 
 async function loadAdjustments() {
-  if (!selectedClientId.value) return
+  const cid = selectedClientId.value
+  if (!cid) return
   adjLoading.value = true
   adjError.value = ''
   try {
-    await payoutStore.loadAdjustments(selectedClientId.value)
+    await payoutStore.loadAdjustments(cid)
   } catch (e) {
-    adjError.value = errorMessage(e, '手動調整を読み込めませんでした')
+    if (cid === selectedClientId.value) adjError.value = errorMessage(e, '手動調整を読み込めませんでした')
   } finally {
-    adjLoading.value = false
+    if (cid === selectedClientId.value) adjLoading.value = false
   }
 }
 
@@ -194,7 +197,13 @@ async function deleteAdj() {
   }
 }
 
-watch(selectedClientId, () => { openCode.value = ''; notice.value = ''; load(); loadAdjustments() })
+// 事業者を切り替えたら、前の事業者の表示(表・絞り込み・エラー)を消してから読み込む
+watch(selectedClientId, () => {
+  openCode.value = ''; notice.value = ''; loadError.value = ''; adjError.value = ''
+  filter.value = 'all'; facilityFilter.value = ''
+  payoutStore.clearLoaded()
+  load(); loadAdjustments()
+})
 watch(tab, (t) => { if (t === 'adjustments') loadAdjustments() })
 onMounted(() => { load(); loadAdjustments() })
 </script>
@@ -243,7 +252,7 @@ export default { components: { ConfirmDialog } }
             <div class="filter-row">
               <div class="text-sm" data-testid="payout-res-asof">
                 判定基準日: <strong>{{ data.asOf || '-' }}</strong>
-                <span class="text-gray">(取り込み済みの最新の送金月の末日)</span>
+                <span class="text-gray">(1か月分を取り込み済みの最新の送金月の末日)</span>
               </div>
               <div class="filter-buttons">
                 <button

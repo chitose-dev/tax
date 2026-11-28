@@ -135,6 +135,23 @@ const csvText = Papa.unparse([HEADERS, ...DATA])
   const r = await viaFile(new TextEncoder().encode(csvText))
   assert.equal(r.rows.length, 4)
 }
+// 見出しより列が多い行(引用符なしの「1,800」で列がずれた行)は取り込まない
+{
+  const shiftedRow = row({ '種別': 'Pass Through Tot', '確認コード': 'HMSHIFT001', '開始日': '09/01/2026', '終了日': '09/03/2026', '泊数': '2', 'リスティング': 'H2【202】架空', '金額': '1800' })
+  const i = HEADERS.indexOf('金額')
+  const broken = [...shiftedRow.slice(0, i), '1', '800', ...shiftedRow.slice(i + 1)] // 「1,800」が2つのセルに割れた形
+  const payout = row({ '種別': 'Payout', '詳細': 'ビ－アンド架空, 1996 (JPY)に送金' })
+  const r = extractPayoutRows(HEADERS, [payout, broken])
+  assert.equal(r.ok, false)
+  assert.match(r.error, /列の数が見出しより多い行があります\(3行目\)/)
+  // 末尾に空のセルが多いだけの行は、これまでどおり読める
+  const padded = extractPayoutRows(HEADERS, [[...payout, '', ''], [...shiftedRow, '']])
+  assert.equal(padded.ok, true)
+  assert.equal(padded.rows[1].amount, '1800')
+  // 取り込まない種別(予約など)の行は、列が多くても対象外
+  const other = row({ '種別': '予約', '確認コード': 'HMSHIFT002' })
+  assert.equal(extractPayoutRows(HEADERS, [payout, shiftedRow, [...other, 'x']]).ok, true)
+}
 // CSV以外は拒否
 await assert.rejects(() => readPayoutFile(new File(['x'], 'a.xlsx')), /CSV/)
 
